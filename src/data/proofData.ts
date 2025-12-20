@@ -1,0 +1,79 @@
+export interface BuiltItem {
+  id: string;
+  title: string;
+  description: string;
+  link?: string;
+  date: string;
+}
+
+export interface ShippedItem {
+  id: string;
+  title: string;
+  date: string;
+}
+
+export interface ProofData {
+  built: BuiltItem[];
+  learned: string[];
+  shipped: ShippedItem[];
+  endured: string[];
+  lastUpdated: string;
+}
+
+export const defaultProofData: ProofData = {
+  built: [
+    {
+      id: "1",
+      title: "CoinByte Whitepaper v1.2",
+      description: "Layer-1 protocol with HFBA consensus, stablecoin mechanics, and zk-privacy layer",
+      link: "#",
+      date: "2025-12"
+    },
+    {
+      id: "2",
+      title: "Protocol Architecture Document",
+      description: "Complete technical specification for node communication and transaction flow",
+      date: "2025-11"
+    }
+  ],
+  learned: [
+    "Federated Byzantine Agreement",
+    "zk-SNARK transaction flows",
+    "Stablecoin reserve mechanics",
+    "API-first protocol design",
+    "Consensus algorithm tradeoffs"
+  ],
+  shipped: [
+    {
+      id: "1",
+      title: "CLI prototype scaffolded",
+      date: "2025-11"
+    },
+    {
+      id: "2",
+      title: "Protocol architecture defined",
+      date: "2025-10"
+    },
+    {
+      id: "3",
+      title: "Whitepaper publicly shared",
+      date: "2025-12"
+    }
+  ],
+  endured: [
+    "Built solo without funding",
+    "Continued execution under uncertainty",
+    "Self-taught advanced cryptography",
+    "Maintained focus through setbacks"
+  ],
+  lastUpdated: "December 2025"
+};
+
+export const getProofData = (): ProofData => {
+  const stored = localStorage.getItem('buddy-proof-data');
+  if (stored) {
+    return JSON.parse(stored);
+  }
+  localStorage.setItem('buddy-proof-data', JSON.stringify(defaultProofData));
+  return defaultProofData;
+};
