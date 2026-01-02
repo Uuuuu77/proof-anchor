@@ -1,23 +1,63 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
+import { Pencil, X } from "lucide-react";
 import { ProofLanding } from "@/components/ProofLanding";
 import { ProofTabs } from "@/components/ProofTabs";
-import { getProofData, ProofData } from "@/data/proofData";
+import { AddItemDialog } from "@/components/AddItemDialog";
+import { useProofData } from "@/hooks/useProofData";
+
+type SectionType = "built" | "learned" | "shipped" | "endured";
 
 const Index = () => {
-  const [data, setData] = useState<ProofData | null>(null);
+  const {
+    data,
+    addBuiltItem,
+    updateBuiltItem,
+    deleteBuiltItem,
+    addLearnedItem,
+    updateLearnedItem,
+    deleteLearnedItem,
+    addShippedItem,
+    updateShippedItem,
+    deleteShippedItem,
+    addEnduredItem,
+    updateEnduredItem,
+    deleteEnduredItem,
+  } = useProofData();
+
   const [view, setView] = useState<"landing" | "details">("landing");
+  const [isEditMode, setIsEditMode] = useState(false);
+  const [addDialogOpen, setAddDialogOpen] = useState(false);
+  const [addDialogSection, setAddDialogSection] = useState<SectionType>("built");
 
-  useEffect(() => {
-    setData(getProofData());
-  }, []);
+  const handleOpenAddDialog = (section: SectionType) => {
+    setAddDialogSection(section);
+    setAddDialogOpen(true);
+  };
 
-  if (!data) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <p className="text-text-muted">Loading...</p>
-      </div>
-    );
-  }
+  const handleAddItem = (formData: Record<string, string>) => {
+    switch (addDialogSection) {
+      case "built":
+        addBuiltItem({
+          title: formData.title,
+          description: formData.description,
+          link: formData.link || undefined,
+          date: formData.date,
+        });
+        break;
+      case "learned":
+        addLearnedItem(formData.text);
+        break;
+      case "shipped":
+        addShippedItem({
+          title: formData.title,
+          date: formData.date,
+        });
+        break;
+      case "endured":
+        addEnduredItem(formData.text);
+        break;
+    }
+  };
 
   return (
     <div className="min-h-screen bg-background">
@@ -30,37 +70,75 @@ const Index = () => {
           >
             buddy
           </button>
-          <nav className="flex items-center gap-1">
-            <button
-              onClick={() => setView("landing")}
-              className={`px-3 py-1.5 text-sm rounded-md transition-colors ${
-                view === "landing"
-                  ? "bg-secondary text-title"
-                  : "text-text-muted hover:text-body"
-              }`}
-            >
-              Overview
-            </button>
-            <button
-              onClick={() => setView("details")}
-              className={`px-3 py-1.5 text-sm rounded-md transition-colors ${
-                view === "details"
-                  ? "bg-secondary text-title"
-                  : "text-text-muted hover:text-body"
-              }`}
-            >
-              Details
-            </button>
-          </nav>
+          <div className="flex items-center gap-4">
+            <nav className="flex items-center gap-1">
+              <button
+                onClick={() => setView("landing")}
+                className={`px-3 py-1.5 text-sm rounded-md transition-colors ${
+                  view === "landing"
+                    ? "bg-secondary text-title"
+                    : "text-text-muted hover:text-body"
+                }`}
+              >
+                Overview
+              </button>
+              <button
+                onClick={() => setView("details")}
+                className={`px-3 py-1.5 text-sm rounded-md transition-colors ${
+                  view === "details"
+                    ? "bg-secondary text-title"
+                    : "text-text-muted hover:text-body"
+                }`}
+              >
+                Details
+              </button>
+            </nav>
+            {view === "details" && (
+              <button
+                onClick={() => setIsEditMode(!isEditMode)}
+                className={`p-2 rounded-md transition-colors ${
+                  isEditMode
+                    ? "bg-accent text-accent-foreground"
+                    : "text-text-muted hover:text-body hover:bg-secondary"
+                }`}
+                aria-label={isEditMode ? "Exit edit mode" : "Enter edit mode"}
+              >
+                {isEditMode ? <X className="w-4 h-4" /> : <Pencil className="w-4 h-4" />}
+              </button>
+            )}
+          </div>
         </div>
       </header>
+
+      {/* Edit Mode Indicator */}
+      {isEditMode && view === "details" && (
+        <div className="bg-accent/10 border-b border-accent/20">
+          <div className="container max-w-3xl mx-auto px-6 py-2">
+            <p className="text-sm text-accent">
+              Edit mode — Click on text to edit, use × to delete items
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Main Content */}
       <main className="container max-w-3xl mx-auto px-6 py-12">
         {view === "landing" ? (
           <ProofLanding data={data} />
         ) : (
-          <ProofTabs data={data} />
+          <ProofTabs
+            data={data}
+            isEditMode={isEditMode}
+            onUpdateBuilt={updateBuiltItem}
+            onDeleteBuilt={deleteBuiltItem}
+            onUpdateLearned={updateLearnedItem}
+            onDeleteLearned={deleteLearnedItem}
+            onUpdateShipped={updateShippedItem}
+            onDeleteShipped={deleteShippedItem}
+            onUpdateEndured={updateEnduredItem}
+            onDeleteEndured={deleteEnduredItem}
+            onOpenAddDialog={handleOpenAddDialog}
+          />
         )}
       </main>
 
@@ -72,6 +150,14 @@ const Index = () => {
           </p>
         </div>
       </footer>
+
+      {/* Add Item Dialog */}
+      <AddItemDialog
+        open={addDialogOpen}
+        onOpenChange={setAddDialogOpen}
+        section={addDialogSection}
+        onAdd={handleAddItem}
+      />
     </div>
   );
 };
