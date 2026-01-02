@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Pencil, X } from "lucide-react";
+import { Pencil, X, Download } from "lucide-react";
 import { ProofLanding } from "@/components/ProofLanding";
 import { ProofTabs } from "@/components/ProofTabs";
 import { AddItemDialog } from "@/components/AddItemDialog";
+import { ExportDialog } from "@/components/ExportDialog";
 import { useProofData } from "@/hooks/useProofData";
 
 type SectionType = "built" | "learned" | "shipped" | "endured";
@@ -27,6 +28,7 @@ const Index = () => {
   const [view, setView] = useState<"landing" | "details">("landing");
   const [isEditMode, setIsEditMode] = useState(false);
   const [addDialogOpen, setAddDialogOpen] = useState(false);
+  const [exportDialogOpen, setExportDialogOpen] = useState(false);
   const [addDialogSection, setAddDialogSection] = useState<SectionType>("built");
 
   const handleOpenAddDialog = (section: SectionType) => {
@@ -93,6 +95,13 @@ const Index = () => {
                 Details
               </button>
             </nav>
+            <button
+              onClick={() => setExportDialogOpen(true)}
+              className="p-2 rounded-md transition-colors text-text-muted hover:text-body hover:bg-secondary"
+              aria-label="Export to PDF"
+            >
+              <Download className="w-4 h-4" />
+            </button>
             {view === "details" && (
               <button
                 onClick={() => setIsEditMode(!isEditMode)}
@@ -157,6 +166,13 @@ const Index = () => {
         onOpenChange={setAddDialogOpen}
         section={addDialogSection}
         onAdd={handleAddItem}
+      />
+
+      {/* Export Dialog */}
+      <ExportDialog
+        open={exportDialogOpen}
+        onOpenChange={setExportDialogOpen}
+        data={data}
       />
     </div>
   );
