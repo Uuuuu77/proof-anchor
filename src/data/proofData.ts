@@ -70,10 +70,15 @@ export const defaultProofData: ProofData = {
 };
 
 export const getProofData = (): ProofData => {
-  const stored = localStorage.getItem('buddy-proof-data');
-  if (stored) {
-    return JSON.parse(stored);
+  try {
+    const stored = localStorage.getItem('buddy-proof-data');
+    if (stored) {
+      return JSON.parse(stored);
+    }
+    localStorage.setItem('buddy-proof-data', JSON.stringify(defaultProofData));
+    return defaultProofData;
+  } catch {
+    // localStorage not available (e.g., sandboxed iframe)
+    return defaultProofData;
   }
-  localStorage.setItem('buddy-proof-data', JSON.stringify(defaultProofData));
-  return defaultProofData;
 };
