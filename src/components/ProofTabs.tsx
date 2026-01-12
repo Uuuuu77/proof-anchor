@@ -37,34 +37,34 @@ export const ProofTabs = ({
 }: ProofTabsProps) => {
   return (
     <Tabs defaultValue="built" className="w-full">
-      <TabsList className="w-full justify-start bg-transparent border-b border-divider rounded-none h-auto p-0 gap-0">
+      <TabsList className="w-full justify-start bg-transparent border-b border-divider rounded-none h-auto p-0 gap-0 overflow-x-auto">
         <TabsTrigger
           value="built"
-          className="rounded-none border-b-2 border-transparent data-[state=active]:border-accent data-[state=active]:bg-transparent data-[state=active]:shadow-none px-6 py-3 text-text-muted data-[state=active]:text-title"
+          className="rounded-none border-b-2 border-transparent data-[state=active]:border-accent data-[state=active]:bg-transparent data-[state=active]:shadow-none px-3 sm:px-6 py-2.5 sm:py-3 text-sm sm:text-base text-text-muted data-[state=active]:text-title whitespace-nowrap"
         >
           Built
         </TabsTrigger>
         <TabsTrigger
           value="learned"
-          className="rounded-none border-b-2 border-transparent data-[state=active]:border-accent data-[state=active]:bg-transparent data-[state=active]:shadow-none px-6 py-3 text-text-muted data-[state=active]:text-title"
+          className="rounded-none border-b-2 border-transparent data-[state=active]:border-accent data-[state=active]:bg-transparent data-[state=active]:shadow-none px-3 sm:px-6 py-2.5 sm:py-3 text-sm sm:text-base text-text-muted data-[state=active]:text-title whitespace-nowrap"
         >
           Learned
         </TabsTrigger>
         <TabsTrigger
           value="shipped"
-          className="rounded-none border-b-2 border-transparent data-[state=active]:border-accent data-[state=active]:bg-transparent data-[state=active]:shadow-none px-6 py-3 text-text-muted data-[state=active]:text-title"
+          className="rounded-none border-b-2 border-transparent data-[state=active]:border-accent data-[state=active]:bg-transparent data-[state=active]:shadow-none px-3 sm:px-6 py-2.5 sm:py-3 text-sm sm:text-base text-text-muted data-[state=active]:text-title whitespace-nowrap"
         >
           Shipped
         </TabsTrigger>
         <TabsTrigger
           value="endured"
-          className="rounded-none border-b-2 border-transparent data-[state=active]:border-accent data-[state=active]:bg-transparent data-[state=active]:shadow-none px-6 py-3 text-text-muted data-[state=active]:text-title"
+          className="rounded-none border-b-2 border-transparent data-[state=active]:border-accent data-[state=active]:bg-transparent data-[state=active]:shadow-none px-3 sm:px-6 py-2.5 sm:py-3 text-sm sm:text-base text-text-muted data-[state=active]:text-title whitespace-nowrap"
         >
           Endured
         </TabsTrigger>
       </TabsList>
 
-      <div className="pt-10">
+      <div className="pt-6 sm:pt-10">
         <TabsContent value="built" className="mt-0">
           <ProofSection title="Built" subtitle="Things I have created from zero.">
             <div className="space-y-4">

@@ -65,18 +65,18 @@ const Index = () => {
     <div className="min-h-screen bg-background">
       {/* Header */}
       <header className="border-b border-divider">
-        <div className="container max-w-3xl mx-auto px-6 py-4 flex items-center justify-between">
+        <div className="container max-w-3xl mx-auto px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between gap-2">
           <button
             onClick={() => setView("landing")}
-            className="text-xl font-medium text-title tracking-tight hover:text-accent transition-colors"
+            className="text-lg sm:text-xl font-medium text-title tracking-tight hover:text-accent transition-colors shrink-0"
           >
             buddy
           </button>
-          <div className="flex items-center gap-4">
-            <nav className="flex items-center gap-1">
+          <div className="flex items-center gap-2 sm:gap-4">
+            <nav className="flex items-center gap-0.5 sm:gap-1">
               <button
                 onClick={() => setView("landing")}
-                className={`px-3 py-1.5 text-sm rounded-md transition-colors ${
+                className={`px-2 sm:px-3 py-1.5 text-xs sm:text-sm rounded-md transition-colors ${
                   view === "landing"
                     ? "bg-secondary text-title"
                     : "text-text-muted hover:text-body"
@@ -86,7 +86,7 @@ const Index = () => {
               </button>
               <button
                 onClick={() => setView("details")}
-                className={`px-3 py-1.5 text-sm rounded-md transition-colors ${
+                className={`px-2 sm:px-3 py-1.5 text-xs sm:text-sm rounded-md transition-colors ${
                   view === "details"
                     ? "bg-secondary text-title"
                     : "text-text-muted hover:text-body"
@@ -97,7 +97,7 @@ const Index = () => {
             </nav>
             <button
               onClick={() => setExportDialogOpen(true)}
-              className="p-2 rounded-md transition-colors text-text-muted hover:text-body hover:bg-secondary"
+              className="p-1.5 sm:p-2 rounded-md transition-colors text-text-muted hover:text-body hover:bg-secondary"
               aria-label="Export to PDF"
             >
               <Download className="w-4 h-4" />
@@ -105,7 +105,7 @@ const Index = () => {
             {view === "details" && (
               <button
                 onClick={() => setIsEditMode(!isEditMode)}
-                className={`p-2 rounded-md transition-colors ${
+                className={`p-1.5 sm:p-2 rounded-md transition-colors ${
                   isEditMode
                     ? "bg-accent text-accent-foreground"
                     : "text-text-muted hover:text-body hover:bg-secondary"
@@ -122,16 +122,16 @@ const Index = () => {
       {/* Edit Mode Indicator */}
       {isEditMode && view === "details" && (
         <div className="bg-accent/10 border-b border-accent/20">
-          <div className="container max-w-3xl mx-auto px-6 py-2">
-            <p className="text-sm text-accent">
-              Edit mode — Click on text to edit, use × to delete items
+          <div className="container max-w-3xl mx-auto px-4 sm:px-6 py-2">
+            <p className="text-xs sm:text-sm text-accent">
+              Edit mode — Click to edit, use × to delete
             </p>
           </div>
         </div>
       )}
 
       {/* Main Content */}
-      <main className="container max-w-3xl mx-auto px-6 py-12">
+      <main className="container max-w-3xl mx-auto px-4 sm:px-6 py-6 sm:py-12">
         {view === "landing" ? (
           <ProofLanding data={data} />
         ) : (
@@ -153,7 +153,7 @@ const Index = () => {
 
       {/* Footer */}
       <footer className="border-t border-divider mt-auto">
-        <div className="container max-w-3xl mx-auto px-6 py-6 text-center">
+        <div className="container max-w-3xl mx-auto px-4 sm:px-6 py-4 sm:py-6 text-center">
           <p className="text-text-muted text-xs">
             A quiet notebook for founder confidence
           </p>
