@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 export interface BuiltItem {
   id: string;
   title: string;
@@ -19,6 +21,29 @@ export interface ProofData {
   endured: string[];
   lastUpdated: string;
 }
+
+// Zod schema for runtime validation of localStorage data
+const BuiltItemSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  description: z.string(),
+  link: z.string().optional(),
+  date: z.string(),
+});
+
+const ShippedItemSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  date: z.string(),
+});
+
+const ProofDataSchema = z.object({
+  built: z.array(BuiltItemSchema),
+  learned: z.array(z.string()),
+  shipped: z.array(ShippedItemSchema),
+  endured: z.array(z.string()),
+  lastUpdated: z.string(),
+});
 
 export const defaultProofData: ProofData = {
   built: [
@@ -73,12 +98,21 @@ export const getProofData = (): ProofData => {
   try {
     const stored = localStorage.getItem('buddy-proof-data');
     if (stored) {
-      return JSON.parse(stored);
+      const parsed = JSON.parse(stored);
+      // Validate with Zod schema - returns default data if validation fails
+      const validated = ProofDataSchema.safeParse(parsed);
+      if (validated.success) {
+        return validated.data as ProofData;
+      }
+      // Invalid data structure, reset to defaults
+      console.warn("Invalid proof data in localStorage, resetting to defaults");
+      localStorage.setItem('buddy-proof-data', JSON.stringify(defaultProofData));
+      return defaultProofData;
     }
     localStorage.setItem('buddy-proof-data', JSON.stringify(defaultProofData));
     return defaultProofData;
   } catch {
-    // localStorage not available (e.g., sandboxed iframe)
+    // localStorage not available or JSON parse error
     return defaultProofData;
   }
 };
