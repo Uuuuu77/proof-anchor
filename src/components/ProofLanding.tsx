@@ -13,35 +13,35 @@ export const ProofLanding = ({ data }: ProofLandingProps) => {
   ];
 
   return (
-    <div className="min-h-[60vh] flex flex-col items-center justify-center text-center space-y-12">
-      <div className="space-y-4">
-        <h1 className="text-4xl md:text-5xl font-medium text-title tracking-tight">
+    <div className="min-h-[50vh] sm:min-h-[60vh] flex flex-col items-center justify-center text-center space-y-8 sm:space-y-12 py-6 sm:py-0">
+      <div className="space-y-3 sm:space-y-4">
+        <h1 className="text-3xl sm:text-4xl md:text-5xl font-medium text-title tracking-tight">
           Proof File
         </h1>
-        <p className="text-text-muted text-lg italic">
+        <p className="text-text-muted text-base sm:text-lg italic px-4">
           "Evidence compounds. Doubt fades."
         </p>
       </div>
 
-      <div className="w-full max-w-md space-y-0">
+      <div className="w-full max-w-md space-y-0 px-2">
         <div className="border-t border-divider" />
         {stats.map((stat) => (
           <div
             key={stat.label}
-            className="flex items-center justify-between py-3 border-b border-divider"
+            className="flex items-center justify-between py-2.5 sm:py-3 border-b border-divider"
           >
-            <span className="flex items-center gap-2 text-body">
+            <span className="flex items-center gap-2 text-body text-sm sm:text-base">
               <span className="text-check">✓</span>
               {stat.label}
             </span>
-            <span className="text-text-muted text-sm">
+            <span className="text-text-muted text-xs sm:text-sm">
               {stat.count} {stat.count === 1 ? "item" : "items"}
             </span>
           </div>
         ))}
       </div>
 
-      <p className="text-text-muted text-sm">
+      <p className="text-text-muted text-xs sm:text-sm">
         Last updated: {data.lastUpdated}
       </p>
     </div>

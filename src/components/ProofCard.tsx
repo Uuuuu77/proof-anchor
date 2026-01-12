@@ -25,9 +25,9 @@ interface BuiltCardProps {
 
 export const BuiltCard = ({ item, isEditMode = false, onUpdate, onDelete }: BuiltCardProps) => {
   return (
-    <div className={`bg-card border border-border rounded-lg p-6 space-y-3 ${isEditMode ? 'ring-1 ring-border' : ''}`}>
-      <div className="flex items-start justify-between gap-4">
-        <h3 className="text-lg font-medium text-title leading-snug flex-1">
+    <div className={`bg-card border border-border rounded-lg p-4 sm:p-6 space-y-2 sm:space-y-3 ${isEditMode ? 'ring-1 ring-border' : ''}`}>
+      <div className="flex items-start justify-between gap-2 sm:gap-4">
+        <h3 className="text-base sm:text-lg font-medium text-title leading-snug flex-1">
           <EditableText
             value={item.title}
             onSave={(title) => onUpdate?.({ title })}
@@ -89,8 +89,8 @@ interface ShippedCardProps {
 
 export const ShippedCard = ({ item, isEditMode = false, onUpdate, onDelete }: ShippedCardProps) => {
   return (
-    <div className={`bg-card border border-border rounded-lg p-5 flex items-center justify-between gap-4 ${isEditMode ? 'ring-1 ring-border' : ''}`}>
-      <span className="text-body flex-1">
+    <div className={`bg-card border border-border rounded-lg p-3 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 ${isEditMode ? 'ring-1 ring-border' : ''}`}>
+      <span className="text-body text-sm sm:text-base flex-1">
         <EditableText
           value={item.title}
           onSave={(title) => onUpdate?.({ title })}
@@ -98,8 +98,8 @@ export const ShippedCard = ({ item, isEditMode = false, onUpdate, onDelete }: Sh
           placeholder="What shipped?"
         />
       </span>
-      <div className="flex items-center gap-3 shrink-0">
-        <span className="text-text-muted text-sm">
+      <div className="flex items-center gap-2 sm:gap-3 shrink-0 self-end sm:self-auto">
+        <span className="text-text-muted text-xs sm:text-sm">
           <EditableText
             value={item.date}
             onSave={(date) => onUpdate?.({ date })}
