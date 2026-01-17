@@ -1,73 +1,52 @@
-# Welcome to your Lovable project
+# Buddy — Proof File
 
-## Project info
+A calm personal dashboard that answers one question: **What evidence do I have that I can execute?**
 
-**URL**: https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID
+> "Evidence compounds. Doubt fades."
 
-## How can I edit this code?
+## What is this?
 
-There are several ways of editing your application.
+Proof File is a quiet notebook for founder confidence. It helps you track what you've built, learned, shipped, and endured—turning scattered accomplishments into visible proof of execution.
 
-**Use Lovable**
+## Features
 
-Simply visit the [Lovable Project](https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID) and start prompting.
+- **Built** — Things you've created from zero
+- **Learned** — Hard things you now understand
+- **Shipped** — Things that touched reality
+- **Endured** — Evidence of resilience (private by default)
+- **Export to PDF** — Generate shareable documents
+- **Edit Mode** — Click to edit any item inline
+- **Local Storage** — Your data stays on your device
 
-Changes made via Lovable will be committed automatically to this repo.
+## Why?
 
-**Use your preferred IDE**
+Self-doubt is a founder's constant companion. This tool helps you build an evidence file that compounds over time—a personal reminder that you can, and do, execute.
 
-If you want to work locally using your own IDE, you can clone this repo and push changes. Pushed changes will also be reflected in Lovable.
+## Tech Stack
 
-The only requirement is having Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
+- React + TypeScript
+- Tailwind CSS + shadcn/ui
+- Vite
+- Local storage for persistence
 
-Follow these steps:
+## Getting Started
+```bash
+# Install dependencies
+npm install
 
-```sh
-# Step 1: Clone the repository using the project's Git URL.
-git clone <YOUR_GIT_URL>
-
-# Step 2: Navigate to the project directory.
-cd <YOUR_PROJECT_NAME>
-
-# Step 3: Install the necessary dependencies.
-npm i
-
-# Step 4: Start the development server with auto-reloading and an instant preview.
+# Start development server
 npm run dev
+
+# Build for production
+npm run build
 ```
 
-**Edit a file directly in GitHub**
+## Philosophy
 
-- Navigate to the desired file(s).
-- Click the "Edit" button (pencil icon) at the top right of the file view.
-- Make your changes and commit the changes.
+Warm paper. Deep ink. Quiet confidence.
 
-**Use GitHub Codespaces**
+This isn't a productivity tool—it's a notebook for reflection. A place to collect proof that you're moving forward, even when it doesn't feel like it.
 
-- Navigate to the main page of your repository.
-- Click on the "Code" button (green button) near the top right.
-- Select the "Codespaces" tab.
-- Click on "New codespace" to launch a new Codespace environment.
-- Edit files directly within the Codespace and commit and push your changes once you're done.
+---
 
-## What technologies are used for this project?
-
-This project is built with:
-
-- Vite
-- TypeScript
-- React
-- shadcn-ui
-- Tailwind CSS
-
-## How can I deploy this project?
-
-Simply open [Lovable](https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID) and click on Share -> Publish.
-
-## Can I connect a custom domain to my Lovable project?
-
-Yes, you can!
-
-To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
-
-Read more here: [Setting up a custom domain](https://docs.lovable.dev/features/custom-domain#custom-domain)
+Built for founder(John) who need evidence more than motivation.
