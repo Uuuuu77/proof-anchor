@@ -32,7 +32,7 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const { messages } = await req.json();
+    const { messages, proofContext } = await req.json();
     if (!Array.isArray(messages)) {
       return new Response(JSON.stringify({ error: "messages must be an array" }), {
         status: 400,
@@ -48,6 +48,40 @@ Deno.serve(async (req) => {
       });
     }
 
+    // Build proof-file context block
+    let contextBlock = "";
+    if (proofContext && typeof proofContext === "object") {
+      const built = Array.isArray(proofContext.built) ? proofContext.built : [];
+      const learned = Array.isArray(proofContext.learned) ? proofContext.learned : [];
+      const shipped = Array.isArray(proofContext.shipped) ? proofContext.shipped : [];
+      const endured = Array.isArray(proofContext.endured) ? proofContext.endured : [];
+
+      const fmt = (s: unknown) => String(s ?? "").slice(0, 400);
+      const lines: string[] = [];
+      lines.push("\n\n---\nThe user's current proof file:\n");
+
+      lines.push(`BUILT (${built.length}):`);
+      built.slice(0, 30).forEach((b: { title?: string; description?: string; date?: string }) => {
+        lines.push(`- ${fmt(b.title)}${b.date ? ` (${fmt(b.date)})` : ""}${b.description ? ` — ${fmt(b.description)}` : ""}`);
+      });
+
+      lines.push(`\nLEARNED (${learned.length}):`);
+      learned.slice(0, 30).forEach((l: string) => lines.push(`- ${fmt(l)}`));
+
+      lines.push(`\nSHIPPED (${shipped.length}):`);
+      shipped.slice(0, 30).forEach((s: { title?: string; date?: string }) =>
+        lines.push(`- ${fmt(s.title)}${s.date ? ` (${fmt(s.date)})` : ""}`),
+      );
+
+      lines.push(`\nENDURED (${endured.length}):`);
+      endured.slice(0, 30).forEach((e: string) => lines.push(`- ${fmt(e)}`));
+
+      lines.push("\nReference these specifically when relevant. Don't list them back unless asked.");
+      contextBlock = lines.join("\n");
+    }
+
+    const systemContent = SYSTEM_PROMPT + contextBlock;
+
     const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
       method: "POST",
       headers: {
@@ -56,7 +90,7 @@ Deno.serve(async (req) => {
       },
       body: JSON.stringify({
         model: "google/gemini-3-flash-preview",
-        messages: [{ role: "system", content: SYSTEM_PROMPT }, ...messages],
+        messages: [{ role: "system", content: systemContent }, ...messages],
         stream: true,
       }),
     });

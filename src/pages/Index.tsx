@@ -190,7 +190,7 @@ const Index = () => {
       />
 
       {/* Assistant Panel */}
-      <AssistantPanel open={assistantOpen} onClose={() => setAssistantOpen(false)} />
+      <AssistantPanel open={assistantOpen} onClose={() => setAssistantOpen(false)} proofData={data} />
     </div>
   );
 };
