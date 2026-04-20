@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { X, Send, RotateCcw, Loader2, Bot } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
+import type { ProofData } from "@/data/proofData";
 
 interface Message {
   role: "user" | "assistant";
@@ -10,6 +11,7 @@ interface Message {
 interface AssistantPanelProps {
   open: boolean;
   onClose: () => void;
+  proofData?: ProofData;
 }
 
 const SUGGESTED_PROMPTS = [
@@ -22,7 +24,7 @@ const SUGGESTED_PROMPTS = [
 
 const CHAT_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/buddy-chat`;
 
-export const AssistantPanel = ({ open, onClose }: AssistantPanelProps) => {
+export const AssistantPanel = ({ open, onClose, proofData }: AssistantPanelProps) => {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
