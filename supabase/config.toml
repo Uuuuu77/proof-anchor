@@ -1,1 +1,4 @@
 project_id = "lxxblvpatvuodhcrjuwh"
+
+[functions.buddy-chat]
+verify_jwt = false
