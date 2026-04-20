@@ -76,7 +76,7 @@ export const AssistantPanel = ({ open, onClose, proofData }: AssistantPanelProps
       const resp = await fetch(CHAT_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: newMessages }),
+        body: JSON.stringify({ messages: newMessages, proofContext: proofData }),
       });
 
       if (!resp.ok) {
