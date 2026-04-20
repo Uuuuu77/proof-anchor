@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Pencil, X, Download } from "lucide-react";
+import { Pencil, X, Download, Bot } from "lucide-react";
 import { ProofLanding } from "@/components/ProofLanding";
 import { ProofTabs } from "@/components/ProofTabs";
 import { AddItemDialog } from "@/components/AddItemDialog";
 import { ExportDialog } from "@/components/ExportDialog";
+import { AssistantPanel } from "@/components/AssistantPanel";
 import { useProofData } from "@/hooks/useProofData";
 
 type SectionType = "built" | "learned" | "shipped" | "endured";
@@ -29,6 +30,7 @@ const Index = () => {
   const [isEditMode, setIsEditMode] = useState(false);
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [exportDialogOpen, setExportDialogOpen] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
   const [addDialogSection, setAddDialogSection] = useState<SectionType>("built");
 
   const handleOpenAddDialog = (section: SectionType) => {
@@ -95,6 +97,18 @@ const Index = () => {
                 Details
               </button>
             </nav>
+            <button
+              onClick={() => setAssistantOpen(true)}
+              className={`flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-md transition-colors text-xs sm:text-sm ${
+                assistantOpen
+                  ? "bg-accent/15 text-accent"
+                  : "text-text-muted hover:text-body hover:bg-secondary"
+              }`}
+              aria-label="Open assistant"
+            >
+              <Bot className="w-4 h-4" />
+              <span className="hidden sm:inline">Ask</span>
+            </button>
             <button
               onClick={() => setExportDialogOpen(true)}
               className="p-1.5 sm:p-2 rounded-md transition-colors text-text-muted hover:text-body hover:bg-secondary"
@@ -174,6 +188,9 @@ const Index = () => {
         onOpenChange={setExportDialogOpen}
         data={data}
       />
+
+      {/* Assistant Panel */}
+      <AssistantPanel open={assistantOpen} onClose={() => setAssistantOpen(false)} />
     </div>
   );
 };
