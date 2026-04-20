@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { Pencil, X, Download, Bot } from "lucide-react";
+import { Pencil, X, Download, Bot, LogOut } from "lucide-react";
 import { ProofLanding } from "@/components/ProofLanding";
 import { ProofTabs } from "@/components/ProofTabs";
 import { AddItemDialog } from "@/components/AddItemDialog";
 import { ExportDialog } from "@/components/ExportDialog";
 import { AssistantPanel } from "@/components/AssistantPanel";
 import { useProofData } from "@/hooks/useProofData";
+import { useAuth } from "@/hooks/useAuth";
 
 type SectionType = "built" | "learned" | "shipped" | "endured";
 
@@ -26,6 +27,7 @@ const Index = () => {
     deleteEnduredItem,
   } = useProofData();
 
+  const { signOut } = useAuth();
   const [view, setView] = useState<"landing" | "details">("landing");
   const [isEditMode, setIsEditMode] = useState(false);
   const [addDialogOpen, setAddDialogOpen] = useState(false);
@@ -129,6 +131,14 @@ const Index = () => {
                 {isEditMode ? <X className="w-4 h-4" /> : <Pencil className="w-4 h-4" />}
               </button>
             )}
+            <button
+              onClick={signOut}
+              className="p-1.5 sm:p-2 rounded-md transition-colors text-text-muted hover:text-body hover:bg-secondary"
+              aria-label="Sign out"
+              title="Sign out"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
           </div>
         </div>
       </header>
