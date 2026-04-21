@@ -1,63 +1,49 @@
 
 
-## Goal
+## Deploy to Vercel via GitHub — Complete Checklist
 
-Replace the default Lovable favicon with a calm, on-brand "B" mark, and give you a short, accurate checklist to deploy this Lovable project to Vercel via GitHub.
+### Prerequisites Already Done
+- `vercel.json` created at repo root with SPA rewrite rules
+- `public/favicon.svg` created with "B" mark
+- `public/favicon.ico` deleted
 
-## Part 1 — Favicon
+### Step 1: Push to GitHub
+1. In Lovable: Click **Connectors** (sidebar root) → **GitHub** → **Connect project**
+2. Authorize the Lovable GitHub App
+3. Select/create a repository
+4. Lovable will auto-sync your code to GitHub
 
-Create a tiny inline SVG favicon that matches the buddy aesthetic (off-white background, soft gray "B", no color, no gradients). Wire it into `index.html`. Remove the default `public/favicon.ico` so browsers don't fall back to it.
+### Step 2: Import in Vercel
+1. Go to [vercel.com](https://vercel.com) → **Add New** → **Project**
+2. Select the GitHub repo you just connected
+3. Framework preset: **Vite**
+4. Build settings (defaults are correct):
+   - Build command: `npm run build`
+   - Output directory: `dist`
+   - Install command: `npm install`
 
-**Files**
+### Step 3: Environment Variables
+In Vercel → Project → **Settings** → **Environment Variables**, add these from your `.env`:
 
-| File | Change |
-|---|---|
-| `public/favicon.svg` | New — small SVG with letter "B" on off-white, neutral gray stroke. |
-| `public/favicon.ico` | Delete (so browsers don't auto-request the old Lovable icon). |
-| `index.html` | Replace the default favicon link with `<link rel="icon" href="/favicon.svg" type="image/svg+xml" />`. Also update `<title>` is already fine ("Buddy — Proof File"). |
+| Variable | Value |
+|----------|-------|
+| `VITE_SUPABASE_URL` | `https://lxxblvpatvuodhcrjuwh.supabase.co` |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imx4eGJsdnBhdHZ1b2RoY3JqdXdoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY2ODI2MDEsImV4cCI6MjA5MjI1ODYwMX0.0LpJJZ_6c_eZ92eyUzYX9vq5RJsQYoVFNAhKqSk3Ieg` |
+| `VITE_SUPABASE_PROJECT_ID` | `lxxblvpatvuodhcrjuwh` |
 
-No other files touched. No dependencies. No styling tokens changed.
+Add for **Production** + **Preview** environments. These are public client keys — safe to expose. No secret keys needed.
 
-## Part 2 — Deploy to Vercel via GitHub (checklist, no code changes)
+### Step 4: Deploy
+Click **Deploy** in Vercel. After build completes, you'll get a URL like `https://your-app.vercel.app`.
 
-Lovable doesn't push to Vercel from inside the editor. You connect Lovable → GitHub, then point Vercel at that repo. Steps you'll do on your side:
+### Step 5: Update Auth Redirect URL
+Once you have your Vercel URL, add it to Lovable Cloud auth settings so email confirmation links work:
 
-1. **Push to GitHub from Lovable**
-   - Top-right in Lovable → GitHub → Connect → create/select a repo. Lovable will sync commits automatically after that.
+1. Open **Cloud → Authentication → URL Configuration**
+2. Add your Vercel URL to **Site URL** and **Redirect URLs** (e.g., `https://your-app.vercel.app`)
 
-2. **Import the repo in Vercel**
-   - Vercel dashboard → Add New → Project → pick the GitHub repo.
-   - Framework preset: **Vite**. Build command: `npm run build`. Output directory: `dist`. Install command: `npm install` (defaults are correct).
-
-3. **Environment variables** (Vercel → Project → Settings → Environment Variables). Copy these from the project's `.env`:
-   - `VITE_SUPABASE_URL`
-   - `VITE_SUPABASE_PUBLISHABLE_KEY`
-   - `VITE_SUPABASE_PROJECT_ID`
-   
-   Add them for Production + Preview. These are public client keys, safe to expose. No secret keys go in Vercel.
-
-4. **SPA routing** — React Router needs a rewrite so deep links don't 404 on Vercel. Add `vercel.json` at repo root:
-   ```json
-   { "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }] }
-   ```
-   I'll create this file as part of the implementation.
-
-5. **Backend stays on Lovable Cloud** — Auth, the `buddy-chat` edge function, and the database all continue to run on Lovable Cloud. Vercel only hosts the static frontend. Nothing to migrate.
-
-6. **Auth redirect URL** — In Lovable Cloud auth settings, add your Vercel production URL (e.g. `https://your-app.vercel.app`) to the allowed Site URL / redirect URLs so email confirmation links land back on the deployed site. I'll remind you again after you have the Vercel URL.
-
-## Files I will create/edit
-
-| File | Change |
-|---|---|
-| `public/favicon.svg` | new |
-| `public/favicon.ico` | delete |
-| `index.html` | swap favicon link |
-| `vercel.json` | new — SPA rewrite for React Router |
-
-## What I will NOT do
-
-- No changes to app code, styling, auth, edge functions, or proof file behavior.
-- No new dependencies.
-- No attempt to deploy to Vercel from inside Lovable (not supported).
+### What's Already Handled
+- Backend (auth, database, edge functions) stays on Lovable Cloud — no migration needed
+- SPA routing is configured via `vercel.json` — deep links will work
+- Favicon is updated — will show "B" mark on deployed site
 
