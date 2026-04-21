@@ -2,71 +2,62 @@
 
 ## Goal
 
-Add a working "Buddy Assistant" chat panel that:
-- Doesn't expose API keys in the browser
-- Doesn't break the existing app
-- Cleanly integrates the `Ask` button in the header
+Replace the default Lovable favicon with a calm, on-brand "B" mark, and give you a short, accurate checklist to deploy this Lovable project to Vercel via GitHub.
 
-## Problems in the pasted code
+## Part 1 — Favicon
 
-1. **`AssistantPanel.tsx` calls `https://api.anthropic.com` directly from the browser.** This cannot work — there's no API key, no auth header, and putting one client-side would leak it. Anthropic also blocks browser CORS by default.
-2. **The pasted `Index.tsx` is corrupted** — every JSX tag was stripped (likely by an HTML sanitizer in the paste). Using it as-is would white-screen the app.
-3. **No backend exists yet** to safely proxy the AI request.
+Create a tiny inline SVG favicon that matches the buddy aesthetic (off-white background, soft gray "B", no color, no gradients). Wire it into `index.html`. Remove the default `public/favicon.ico` so browsers don't fall back to it.
 
-## Fix Strategy
+**Files**
 
-Use **Lovable Cloud + Lovable AI Gateway** (no API keys for the user to manage, secure server-side calls, streaming support).
-
-### 1. Enable Lovable Cloud
-Required so we get an edge function runtime + auto-provisioned `LOVABLE_API_KEY`.
-
-### 2. Create edge function `supabase/functions/buddy-chat/index.ts`
-- Accepts `{ messages }` from the client
-- Prepends the Buddy `SYSTEM_PROMPT` (kept on server, not client)
-- Calls `https://ai.gateway.lovable.dev/v1/chat/completions` with `google/gemini-3-flash-preview` and `stream: true`
-- Returns the SSE stream directly
-- Handles `429` (rate-limited) and `402` (out of credits) with friendly JSON errors
-- Registered in `supabase/config.toml` with `verify_jwt = false` so the panel works without login
-
-### 3. Rewrite `src/components/AssistantPanel.tsx`
-Keep the visual design from the pasted version (slide-in panel, header with Bot icon, suggested prompts, typing dots, textarea with Enter-to-send), but:
-- Replace the direct Anthropic `fetch` with a call to the edge function at `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/buddy-chat`
-- Stream tokens via SSE — parse line-by-line, update the last assistant message progressively (per Lovable AI streaming guide)
-- Remove the `SYSTEM_PROMPT` constant from the client (lives in the edge function now)
-- Toast-friendly error handling for 429 / 402
-- Keep `MessageText` markdown-bold renderer
-- Keep accessibility: focus trap on open, Escape to close, `aria-label`s
-
-### 4. Rebuild `src/pages/Index.tsx` cleanly
-The currently-deployed file is fine; we just add three things without touching anything else:
-- Import `Bot` from `lucide-react` and `AssistantPanel`
-- Add `const [assistantOpen, setAssistantOpen] = useState(false);`
-- Insert an `Ask` button in the header nav cluster (between the nav tabs and the Download button) with the same styling tokens already used (`text-text-muted hover:text-body hover:bg-secondary`, active state `bg-accent/15 text-accent`)
-- Render `<AssistantPanel open={assistantOpen} onClose={() => setAssistantOpen(false)} />` at the bottom alongside the other dialogs
-
-We will **not** paste the corrupted JSX from the message — we'll edit the existing working `Index.tsx` with surgical `line_replace` edits.
-
-### 5. Type safety fixes carried over from the paste
-- `addDialogSection` typed as `SectionType` (paste lost the generic)
-- `handleAddItem` typed as `(formData: Record<string, string>) => void` (paste lost the generics)
-
-## Files Touched
-
-| File | Action |
+| File | Change |
 |---|---|
-| `supabase/functions/buddy-chat/index.ts` | create |
-| `supabase/config.toml` | create / update — register function, `verify_jwt = false` |
-| `src/components/AssistantPanel.tsx` | create (clean, streaming, no client-side keys) |
-| `src/pages/Index.tsx` | edit — add import, state, Ask button, panel mount |
+| `public/favicon.svg` | New — small SVG with letter "B" on off-white, neutral gray stroke. |
+| `public/favicon.ico` | Delete (so browsers don't auto-request the old Lovable icon). |
+| `index.html` | Replace the default favicon link with `<link rel="icon" href="/favicon.svg" type="image/svg+xml" />`. Also update `<title>` is already fine ("Buddy — Proof File"). |
 
-## What we will NOT do
+No other files touched. No dependencies. No styling tokens changed.
 
-- No client-side API keys
-- No direct calls to Anthropic / OpenAI / Google
-- No changes to existing proof-file behavior, edit mode, export, or styling tokens
-- No new dependencies
+## Part 2 — Deploy to Vercel via GitHub (checklist, no code changes)
 
-## Backend requirement
+Lovable doesn't push to Vercel from inside the editor. You connect Lovable → GitHub, then point Vercel at that repo. Steps you'll do on your side:
 
-Implementing this needs Lovable Cloud enabled (for the edge function + auto `LOVABLE_API_KEY`). On approval, switching to default mode will enable it as the first step.
+1. **Push to GitHub from Lovable**
+   - Top-right in Lovable → GitHub → Connect → create/select a repo. Lovable will sync commits automatically after that.
+
+2. **Import the repo in Vercel**
+   - Vercel dashboard → Add New → Project → pick the GitHub repo.
+   - Framework preset: **Vite**. Build command: `npm run build`. Output directory: `dist`. Install command: `npm install` (defaults are correct).
+
+3. **Environment variables** (Vercel → Project → Settings → Environment Variables). Copy these from the project's `.env`:
+   - `VITE_SUPABASE_URL`
+   - `VITE_SUPABASE_PUBLISHABLE_KEY`
+   - `VITE_SUPABASE_PROJECT_ID`
+   
+   Add them for Production + Preview. These are public client keys, safe to expose. No secret keys go in Vercel.
+
+4. **SPA routing** — React Router needs a rewrite so deep links don't 404 on Vercel. Add `vercel.json` at repo root:
+   ```json
+   { "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }] }
+   ```
+   I'll create this file as part of the implementation.
+
+5. **Backend stays on Lovable Cloud** — Auth, the `buddy-chat` edge function, and the database all continue to run on Lovable Cloud. Vercel only hosts the static frontend. Nothing to migrate.
+
+6. **Auth redirect URL** — In Lovable Cloud auth settings, add your Vercel production URL (e.g. `https://your-app.vercel.app`) to the allowed Site URL / redirect URLs so email confirmation links land back on the deployed site. I'll remind you again after you have the Vercel URL.
+
+## Files I will create/edit
+
+| File | Change |
+|---|---|
+| `public/favicon.svg` | new |
+| `public/favicon.ico` | delete |
+| `index.html` | swap favicon link |
+| `vercel.json` | new — SPA rewrite for React Router |
+
+## What I will NOT do
+
+- No changes to app code, styling, auth, edge functions, or proof file behavior.
+- No new dependencies.
+- No attempt to deploy to Vercel from inside Lovable (not supported).
 
