@@ -129,6 +129,7 @@ export const useCloudProofData = () => {
   const [syncStatus, setSyncStatus] = useState<SyncStatus>("loading");
   const [syncError, setSyncError] = useState<string | null>(null);
   const saveTimeoutRef = useRef<number | null>(null);
+  const canMigrateSharedDataRef = useRef(false);
   const storageKey = user ? getUserStorageKey(user.id) : STORAGE_KEY;
 
   const syncNow = useCallback(
@@ -197,6 +198,7 @@ export const useCloudProofData = () => {
   useEffect(() => {
     const load = async () => {
       if (!user) {
+        canMigrateSharedDataRef.current = hasStoredProofData(STORAGE_KEY);
         setData(getProofData(STORAGE_KEY));
         setSyncStatus("synced");
         return;
@@ -204,7 +206,9 @@ export const useCloudProofData = () => {
 
       setSyncStatus("loading");
       const hasUserScopedLocalData = hasStoredProofData(storageKey);
-      const local = hasUserScopedLocalData ? getProofData(storageKey) : getProofData(STORAGE_KEY);
+      const canUseSharedFallback =
+        !hasUserScopedLocalData && canMigrateSharedDataRef.current && hasStoredProofData(STORAGE_KEY);
+      const local = hasUserScopedLocalData ? getProofData(storageKey) : canUseSharedFallback ? getProofData(STORAGE_KEY) : defaultProofData;
 
       const { data: rows, error } = await supabase
         .from("proof_items")
@@ -222,7 +226,10 @@ export const useCloudProofData = () => {
 
       if (rows.length === 0) {
         setData(local);
-        saveToStorage(local, storageKey);
+        if (hasUserScopedLocalData || canUseSharedFallback) {
+          saveToStorage(local, storageKey);
+        }
+        canMigrateSharedDataRef.current = false;
         await syncNow(local);
         return;
       }
@@ -230,6 +237,7 @@ export const useCloudProofData = () => {
       const fromCloud = toProofData(rows as unknown as ProofItemRow[]);
       setData(fromCloud);
       saveToStorage(fromCloud, storageKey);
+      canMigrateSharedDataRef.current = false;
       setSyncStatus("synced");
     };
 
