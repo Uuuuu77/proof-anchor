@@ -12,18 +12,23 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { exportProofToPdf } from "@/utils/exportPdf";
 import type { ProofData } from "@/data/proofData";
+import { Loader2 } from "lucide-react";
 
 interface ExportDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   data: ProofData;
+  displayName?: string | null;
 }
 
-export const ExportDialog = ({ open, onOpenChange, data }: ExportDialogProps) => {
+export const ExportDialog = ({ open, onOpenChange, data, displayName }: ExportDialogProps) => {
   const [includeEndured, setIncludeEndured] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
-  const handleExport = () => {
-    exportProofToPdf(data, includeEndured);
+  const handleExport = async () => {
+    setExporting(true);
+    await exportProofToPdf(data, includeEndured, displayName ?? "John Njuguna");
+    setExporting(false);
     onOpenChange(false);
   };
 
@@ -67,7 +72,8 @@ export const ExportDialog = ({ open, onOpenChange, data }: ExportDialogProps) =>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={handleExport}>
+          <Button onClick={handleExport} disabled={exporting}>
+            {exporting && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
             Download PDF
           </Button>
         </DialogFooter>

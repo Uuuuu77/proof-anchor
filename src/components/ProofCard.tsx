@@ -1,3 +1,4 @@
+import { memo, useState } from "react";
 import { ExternalLink, X } from "lucide-react";
 import { EditableText } from "./EditableText";
 import type { BuiltItem, ShippedItem } from "@/data/proofData";
@@ -16,6 +17,15 @@ const DeleteButton = ({ onClick }: DeleteButtonProps) => (
   </button>
 );
 
+const useSavedFlash = () => {
+  const [savedFlash, setSavedFlash] = useState(false);
+  const triggerFlash = () => {
+    setSavedFlash(true);
+    window.setTimeout(() => setSavedFlash(false), 600);
+  };
+  return { savedFlash, triggerFlash };
+};
+
 interface BuiltCardProps {
   item: BuiltItem;
   isEditMode?: boolean;
@@ -23,9 +33,11 @@ interface BuiltCardProps {
   onDelete?: () => void;
 }
 
-export const BuiltCard = ({ item, isEditMode = false, onUpdate, onDelete }: BuiltCardProps) => {
+const BuiltCardComponent = ({ item, isEditMode = false, onUpdate, onDelete }: BuiltCardProps) => {
+  const { savedFlash, triggerFlash } = useSavedFlash();
+
   return (
-    <div className={`bg-card border border-border rounded-lg p-4 sm:p-6 space-y-2 sm:space-y-3 ${isEditMode ? 'ring-1 ring-border' : ''}`}>
+    <div className={`bg-card border border-border rounded-lg p-4 sm:p-6 space-y-2 sm:space-y-3 transition-all duration-200 ${isEditMode ? "ring-1 ring-border" : "hover:-translate-y-px hover:shadow-md"} ${savedFlash ? "bg-green-50" : ""}`}>
       <div className="flex items-start justify-between gap-2 sm:gap-4">
         <h3 className="text-base sm:text-lg font-medium text-title leading-snug flex-1">
           <EditableText
@@ -33,6 +45,7 @@ export const BuiltCard = ({ item, isEditMode = false, onUpdate, onDelete }: Buil
             onSave={(title) => onUpdate?.({ title })}
             isEditMode={isEditMode}
             placeholder="Title"
+            onSaved={triggerFlash}
           />
         </h3>
         <div className="flex items-center gap-2 shrink-0">
@@ -55,6 +68,7 @@ export const BuiltCard = ({ item, isEditMode = false, onUpdate, onDelete }: Buil
           isEditMode={isEditMode}
           placeholder="Description"
           multiline
+          onSaved={triggerFlash}
         />
       </p>
       {isEditMode && (
@@ -65,6 +79,7 @@ export const BuiltCard = ({ item, isEditMode = false, onUpdate, onDelete }: Buil
             onSave={(link) => onUpdate?.({ link: link || undefined })}
             isEditMode={isEditMode}
             placeholder="https://..."
+            onSaved={triggerFlash}
           />
         </p>
       )}
@@ -74,6 +89,7 @@ export const BuiltCard = ({ item, isEditMode = false, onUpdate, onDelete }: Buil
           onSave={(date) => onUpdate?.({ date })}
           isEditMode={isEditMode}
           placeholder="2025-12"
+          onSaved={triggerFlash}
         />
       </p>
     </div>
@@ -87,15 +103,18 @@ interface ShippedCardProps {
   onDelete?: () => void;
 }
 
-export const ShippedCard = ({ item, isEditMode = false, onUpdate, onDelete }: ShippedCardProps) => {
+const ShippedCardComponent = ({ item, isEditMode = false, onUpdate, onDelete }: ShippedCardProps) => {
+  const { savedFlash, triggerFlash } = useSavedFlash();
+
   return (
-    <div className={`bg-card border border-border rounded-lg p-3 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 ${isEditMode ? 'ring-1 ring-border' : ''}`}>
+    <div className={`bg-card border border-border rounded-lg p-3 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 transition-all duration-200 ${isEditMode ? "ring-1 ring-border" : "hover:-translate-y-px hover:shadow-md"} ${savedFlash ? "bg-green-50" : ""}`}>
       <span className="text-body text-sm sm:text-base flex-1">
         <EditableText
           value={item.title}
           onSave={(title) => onUpdate?.({ title })}
           isEditMode={isEditMode}
           placeholder="What shipped?"
+          onSaved={triggerFlash}
         />
       </span>
       <div className="flex items-center gap-2 sm:gap-3 shrink-0 self-end sm:self-auto">
@@ -105,6 +124,7 @@ export const ShippedCard = ({ item, isEditMode = false, onUpdate, onDelete }: Sh
             onSave={(date) => onUpdate?.({ date })}
             isEditMode={isEditMode}
             placeholder="2025-12"
+            onSaved={triggerFlash}
           />
         </span>
         {isEditMode && onDelete && <DeleteButton onClick={onDelete} />}
@@ -120,9 +140,9 @@ interface CheckItemProps {
   onDelete?: () => void;
 }
 
-export const CheckItem = ({ text, isEditMode = false, onUpdate, onDelete }: CheckItemProps) => {
+const CheckItemComponent = ({ text, isEditMode = false, onUpdate, onDelete }: CheckItemProps) => {
   return (
-    <div className={`flex items-center gap-3 py-2 ${isEditMode ? 'bg-secondary/30 rounded px-2 -mx-2' : ''}`}>
+    <div className={`flex items-center gap-3 py-2 ${isEditMode ? "bg-secondary/30 rounded px-2 -mx-2" : ""}`}>
       <span className="text-check text-lg">✓</span>
       <span className="text-body flex-1">
         <EditableText
@@ -144,9 +164,9 @@ interface EnduredItemProps {
   onDelete?: () => void;
 }
 
-export const EnduredItem = ({ text, isEditMode = false, onUpdate, onDelete }: EnduredItemProps) => {
+const EnduredItemComponent = ({ text, isEditMode = false, onUpdate, onDelete }: EnduredItemProps) => {
   return (
-    <div className={`flex items-start gap-3 py-2 ${isEditMode ? 'bg-secondary/30 rounded px-2 -mx-2' : ''}`}>
+    <div className={`flex items-start gap-3 py-2 ${isEditMode ? "bg-secondary/30 rounded px-2 -mx-2" : ""}`}>
       <span className="text-text-muted mt-0.5">•</span>
       <span className="text-body flex-1">
         <EditableText
@@ -160,3 +180,8 @@ export const EnduredItem = ({ text, isEditMode = false, onUpdate, onDelete }: En
     </div>
   );
 };
+
+export const BuiltCard = memo(BuiltCardComponent);
+export const ShippedCard = memo(ShippedCardComponent);
+export const CheckItem = memo(CheckItemComponent);
+export const EnduredItem = memo(EnduredItemComponent);

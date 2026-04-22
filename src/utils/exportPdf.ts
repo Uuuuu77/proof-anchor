@@ -1,84 +1,78 @@
-import jsPDF from "jspdf";
 import type { ProofData } from "@/data/proofData";
 
-export const exportProofToPdf = (data: ProofData, includeEndured: boolean = false) => {
+export const exportProofToPdf = async (
+  data: ProofData,
+  includeEndured = false,
+  displayName = "John Njuguna",
+) => {
+  const { default: jsPDF } = await import("jspdf");
   const doc = new jsPDF();
   const pageWidth = doc.internal.pageSize.getWidth();
-  const margin = 20;
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const margin = 18;
   const contentWidth = pageWidth - margin * 2;
-  let y = margin;
+  let y = 44;
 
-  const addText = (text: string, fontSize: number, isBold = false, color: [number, number, number] = [30, 30, 30]) => {
-    doc.setFontSize(fontSize);
-    doc.setFont("helvetica", isBold ? "bold" : "normal");
+  const ensureSpace = (height: number) => {
+    if (y + height > pageHeight - 18) {
+      doc.addPage();
+      y = 24;
+    }
+  };
+
+  const addText = (text: string, size: number, bold = false, color: [number, number, number] = [34, 34, 34]) => {
+    doc.setFont("helvetica", bold ? "bold" : "normal");
+    doc.setFontSize(size);
     doc.setTextColor(...color);
     const lines = doc.splitTextToSize(text, contentWidth);
-    
-    // Check if we need a new page
-    const lineHeight = fontSize * 0.5;
-    if (y + lines.length * lineHeight > doc.internal.pageSize.getHeight() - margin) {
-      doc.addPage();
-      y = margin;
-    }
-    
+    const lineHeight = size <= 8 ? 4 : 5;
+    ensureSpace(lines.length * lineHeight + 2);
     doc.text(lines, margin, y);
-    y += lines.length * lineHeight + 2;
+    y += lines.length * lineHeight;
   };
 
-  const addSection = (title: string, subtitle: string) => {
-    y += 8;
-    addText(title, 16, true);
-    addText(`"${subtitle}"`, 10, false, [100, 100, 100]);
-    y += 4;
+  const addGap = (size = 6) => {
+    y += size;
   };
 
-  const addDivider = () => {
-    doc.setDrawColor(200, 200, 200);
-    doc.line(margin, y, pageWidth - margin, y);
-    y += 6;
-  };
-
-  // Header
-  addText("Proof File", 24, true);
-  addText("Evidence compounds. Doubt fades.", 11, false, [100, 100, 100]);
-  y += 4;
-  addDivider();
-
-  // Built Section
-  addSection("Built", "Things I have created from zero.");
-  data.built.forEach((item) => {
-    addText(`• ${item.title}`, 11, true);
-    addText(item.description, 10, false, [60, 60, 60]);
-    addText(item.date, 9, false, [120, 120, 120]);
-    y += 2;
-  });
-
-  // Learned Section
-  addSection("Learned", "Hard things I now understand.");
-  data.learned.forEach((item) => {
-    addText(`✓ ${item}`, 10);
-  });
-
-  // Shipped Section
-  addSection("Shipped", "Things that touched reality.");
-  data.shipped.forEach((item) => {
-    addText(`• ${item.title} — ${item.date}`, 10);
-  });
-
-  // Endured Section (optional)
-  if (includeEndured) {
-    addSection("Endured", "Evidence of resilience.");
-    data.endured.forEach((item) => {
-      addText(`• ${item}`, 10);
+  const renderSection = (title: string, items: string[]) => {
+    addGap(6);
+    addText(title, 12, true, [35, 67, 53]);
+    addGap(2);
+    items.forEach((line) => {
+      addText(line, 8);
+      addGap(2);
     });
+  };
+
+  doc.setFillColor(125, 156, 136);
+  doc.rect(0, 0, pageWidth, 28, "F");
+  doc.setTextColor(255, 255, 255);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(16);
+  doc.text("PROOF FILE", margin, 12);
+  doc.setFontSize(9);
+  doc.setFont("helvetica", "normal");
+  doc.text(displayName, margin, 20);
+
+  renderSection("Built", data.built.map((item) => `• ${item.title} (${item.date})\n  ${item.description}`));
+  renderSection("Learned", data.learned.map((item) => `✓ ${item}`));
+  renderSection("Shipped", data.shipped.map((item) => `• ${item.title} (${item.date})`));
+  if (includeEndured) {
+    renderSection("Endured", data.endured.map((item) => `• ${item}`));
   }
 
-  // Footer
-  y += 10;
-  addDivider();
-  const date = new Date().toLocaleDateString("en-US", { month: "long", year: "numeric" });
-  addText(`Generated ${date}`, 9, false, [150, 150, 150]);
+  const totalPages = doc.getNumberOfPages();
+  const footerDate = new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
 
-  // Save
+  for (let page = 1; page <= totalPages; page += 1) {
+    doc.setPage(page);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8);
+    doc.setTextColor(120, 120, 120);
+    doc.text(`Confidential — ${footerDate}`, margin, pageHeight - 8);
+    doc.text(`Page ${page} of ${totalPages}`, pageWidth - margin, pageHeight - 8, { align: "right" });
+  }
+
   doc.save("proof-file.pdf");
 };
