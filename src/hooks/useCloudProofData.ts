@@ -26,6 +26,14 @@ const saveToStorage = (data: ProofData, storageKey: string = STORAGE_KEY) => {
   }
 };
 
+const hasStoredProofData = (storageKey: string) => {
+  try {
+    return localStorage.getItem(storageKey) !== null;
+  } catch {
+    return false;
+  }
+};
+
 const getUserStorageKey = (userId: string) => `${STORAGE_KEY}:${userId}`;
 
 const generateId = (): string => Date.now().toString(36) + Math.random().toString(36).slice(2);
@@ -195,7 +203,8 @@ export const useCloudProofData = () => {
       }
 
       setSyncStatus("loading");
-      const local = getProofData(storageKey);
+      const hasUserScopedLocalData = hasStoredProofData(storageKey);
+      const local = hasUserScopedLocalData ? getProofData(storageKey) : getProofData(STORAGE_KEY);
 
       const { data: rows, error } = await supabase
         .from("proof_items")
