@@ -1,3 +1,7 @@
+-- ACTION REQUIRED: Run this migration in Supabase SQL Editor for project fuanoafqqoqscokxiozb.
+-- SQL Editor: https://supabase.com/dashboard/project/fuanoafqqoqscokxiozb/sql/new
+-- Run order: 1) 20260420131023_cf36ff88-ff32-43ec-942e-0c591fb30afe.sql, 2) 20260422110000_proof_items.sql
+
 CREATE TABLE public.proof_items (
   id UUID NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
   user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,

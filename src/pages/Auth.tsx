@@ -39,6 +39,10 @@ const Auth = () => {
 
     try {
       if (mode === "signup") {
+        // ACTION REQUIRED: Add your app's URL to Supabase Auth allowed
+        // redirect URLs at:
+        // https://supabase.com/dashboard/project/fuanoafqqoqscokxiozb/auth/url-configuration
+        // Add both http://localhost:8080 (dev) and your production URL
         const { error } = await supabase.auth.signUp({
           email,
           password,

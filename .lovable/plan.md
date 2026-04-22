@@ -27,9 +27,9 @@ In Vercel → Project → **Settings** → **Environment Variables**, add these 
 
 | Variable | Value |
 |----------|-------|
-| `VITE_SUPABASE_URL` | `https://lxxblvpatvuodhcrjuwh.supabase.co` |
-| `VITE_SUPABASE_PUBLISHABLE_KEY` | `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imx4eGJsdnBhdHZ1b2RoY3JqdXdoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY2ODI2MDEsImV4cCI6MjA5MjI1ODYwMX0.0LpJJZ_6c_eZ92eyUzYX9vq5RJsQYoVFNAhKqSk3Ieg` |
-| `VITE_SUPABASE_PROJECT_ID` | `lxxblvpatvuodhcrjuwh` |
+| `VITE_SUPABASE_URL` | `https://fuanoafqqoqscokxiozb.supabase.co` |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | `<new-anon-key>` |
+| `VITE_SUPABASE_PROJECT_ID` | `fuanoafqqoqscokxiozb` |
 
 Add for **Production** + **Preview** environments. These are public client keys — safe to expose. No secret keys needed.
 
