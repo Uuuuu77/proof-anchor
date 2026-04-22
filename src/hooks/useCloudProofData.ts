@@ -117,11 +117,11 @@ const toRows = (data: ProofData, userId: string) => {
 
 export const useCloudProofData = () => {
   const { user } = useAuth();
-  const [data, setData] = useState<ProofData>(() => getProofData(STORAGE_KEY));
+  const storageKey = user ? getUserStorageKey(user.id) : STORAGE_KEY;
+  const [data, setData] = useState<ProofData>(() => getProofData(storageKey));
   const [syncStatus, setSyncStatus] = useState<SyncStatus>("loading");
   const [syncError, setSyncError] = useState<string | null>(null);
   const saveTimeoutRef = useRef<number | null>(null);
-  const storageKey = user ? getUserStorageKey(user.id) : STORAGE_KEY;
 
   const syncNow = useCallback(
     async (nextData: ProofData) => {
