@@ -130,6 +130,7 @@ export const useCloudProofData = () => {
   const [syncError, setSyncError] = useState<string | null>(null);
   const saveTimeoutRef = useRef<number | null>(null);
   const canMigrateSharedDataRef = useRef(false);
+  const didInitializeMigrationFlagRef = useRef(false);
   const storageKey = user ? getUserStorageKey(user.id) : STORAGE_KEY;
 
   const syncNow = useCallback(
@@ -205,6 +206,11 @@ export const useCloudProofData = () => {
       }
 
       setSyncStatus("loading");
+      if (!didInitializeMigrationFlagRef.current) {
+        canMigrateSharedDataRef.current = hasStoredProofData(STORAGE_KEY);
+        didInitializeMigrationFlagRef.current = true;
+      }
+
       const hasUserScopedLocalData = hasStoredProofData(storageKey);
       const canUseSharedFallback =
         !hasUserScopedLocalData && canMigrateSharedDataRef.current && hasStoredProofData(STORAGE_KEY);
