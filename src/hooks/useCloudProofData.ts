@@ -18,13 +18,15 @@ interface ProofItemRow {
 
 const stripHtml = (input: string) => input.replace(/<[^>]*>/g, "").trim();
 
-const saveToStorage = (data: ProofData) => {
+const saveToStorage = (data: ProofData, storageKey: string = STORAGE_KEY) => {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    localStorage.setItem(storageKey, JSON.stringify(data));
   } catch {
     // ignore
   }
 };
+
+const getUserStorageKey = (userId: string) => `${STORAGE_KEY}:${userId}`;
 
 const generateId = (): string => Date.now().toString(36) + Math.random().toString(36).slice(2);
 
@@ -115,10 +117,11 @@ const toRows = (data: ProofData, userId: string) => {
 
 export const useCloudProofData = () => {
   const { user } = useAuth();
-  const [data, setData] = useState<ProofData>(() => getProofData());
+  const [data, setData] = useState<ProofData>(() => getProofData(STORAGE_KEY));
   const [syncStatus, setSyncStatus] = useState<SyncStatus>("loading");
   const [syncError, setSyncError] = useState<string | null>(null);
   const saveTimeoutRef = useRef<number | null>(null);
+  const storageKey = user ? getUserStorageKey(user.id) : STORAGE_KEY;
 
   const syncNow = useCallback(
     async (nextData: ProofData) => {
@@ -131,6 +134,16 @@ export const useCloudProofData = () => {
       setSyncError(null);
       const rows = toRows(nextData, user.id);
 
+      const { data: existingRows, error: existingRowsError } = await supabase
+        .from("proof_items")
+        .select("id, user_id, section, content, position")
+        .eq("user_id", user.id);
+      if (existingRowsError) {
+        setSyncStatus("error");
+        setSyncError(existingRowsError.message);
+        return;
+      }
+
       const { error: delError } = await supabase.from("proof_items").delete().eq("user_id", user.id);
       if (delError) {
         setSyncStatus("error");
@@ -141,8 +154,17 @@ export const useCloudProofData = () => {
       if (rows.length > 0) {
         const { error: insertError } = await supabase.from("proof_items").insert(rows);
         if (insertError) {
+          if (existingRows && existingRows.length > 0) {
+            const { error: restoreError } = await supabase.from("proof_items").insert(existingRows);
+            if (restoreError) {
+              setSyncError(`${insertError.message}. Restore failed: ${restoreError.message}`);
+            } else {
+              setSyncError(`${insertError.message}. Previous cloud data was restored.`);
+            }
+          } else {
+            setSyncError(insertError.message);
+          }
           setSyncStatus("error");
-          setSyncError(insertError.message);
           return;
         }
       }
@@ -167,13 +189,13 @@ export const useCloudProofData = () => {
   useEffect(() => {
     const load = async () => {
       if (!user) {
-        setData(getProofData());
+        setData(getProofData(STORAGE_KEY));
         setSyncStatus("synced");
         return;
       }
 
       setSyncStatus("loading");
-      const local = getProofData();
+      const local = getProofData(storageKey);
 
       const { data: rows, error } = await supabase
         .from("proof_items")
@@ -191,19 +213,19 @@ export const useCloudProofData = () => {
 
       if (rows.length === 0) {
         setData(local);
-        saveToStorage(local);
+        saveToStorage(local, storageKey);
         await syncNow(local);
         return;
       }
 
       const fromCloud = toProofData(rows as unknown as ProofItemRow[]);
       setData(fromCloud);
-      saveToStorage(fromCloud);
+      saveToStorage(fromCloud, storageKey);
       setSyncStatus("synced");
     };
 
     void load();
-  }, [syncNow, user]);
+  }, [storageKey, syncNow, user]);
 
   const updateData = useCallback(
     (updater: (prev: ProofData) => ProofData) => {
@@ -213,12 +235,12 @@ export const useCloudProofData = () => {
           ...next,
           lastUpdated: new Date().toLocaleDateString("en-US", { month: "long", year: "numeric" }),
         };
-        saveToStorage(payload);
+        saveToStorage(payload, storageKey);
         scheduleSync(payload);
         return payload;
       });
     },
-    [scheduleSync],
+    [scheduleSync, storageKey],
   );
 
   const retrySync = useCallback(() => {
@@ -264,10 +286,10 @@ export const useCloudProofData = () => {
     },
     resetData: () => {
       setData(defaultProofData);
-      saveToStorage(defaultProofData);
+      saveToStorage(defaultProofData, storageKey);
       scheduleSync(defaultProofData);
     },
-  }), [scheduleSync, updateData]);
+  }), [scheduleSync, storageKey, updateData]);
 
   return {
     data,

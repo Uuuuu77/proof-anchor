@@ -94,9 +94,9 @@ export const defaultProofData: ProofData = {
   lastUpdated: "December 2025"
 };
 
-export const getProofData = (): ProofData => {
+export const getProofData = (storageKey = "buddy-proof-data"): ProofData => {
   try {
-    const stored = localStorage.getItem('buddy-proof-data');
+    const stored = localStorage.getItem(storageKey);
     if (stored) {
       const parsed = JSON.parse(stored);
       // Validate with Zod schema - returns default data if validation fails
@@ -105,10 +105,10 @@ export const getProofData = (): ProofData => {
         return validated.data as ProofData;
       }
       // Invalid data structure, reset to defaults
-      localStorage.setItem('buddy-proof-data', JSON.stringify(defaultProofData));
+      localStorage.setItem(storageKey, JSON.stringify(defaultProofData));
       return defaultProofData;
     }
-    localStorage.setItem('buddy-proof-data', JSON.stringify(defaultProofData));
+    localStorage.setItem(storageKey, JSON.stringify(defaultProofData));
     return defaultProofData;
   } catch {
     // localStorage not available or JSON parse error
