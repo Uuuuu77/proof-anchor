@@ -20,8 +20,12 @@ const Auth = () => {
 
   if (authLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <Loader2 className="w-5 h-5 animate-spin text-text-muted" />
+      <div className="min-h-screen flex items-center justify-center bg-background px-4">
+        <div className="w-full max-w-sm border border-divider rounded-lg p-6 space-y-4">
+          <div className="h-6 rounded bg-secondary animate-pulse" />
+          <div className="h-10 rounded bg-secondary animate-pulse" />
+          <div className="h-10 rounded bg-secondary animate-pulse" />
+        </div>
       </div>
     );
   }
@@ -44,10 +48,7 @@ const Auth = () => {
           },
         });
         if (error) throw error;
-        toast({
-          title: "Check your email",
-          description: "We sent you a confirmation link to finish signing up.",
-        });
+        navigate(`/auth/confirm?email=${encodeURIComponent(email)}`, { replace: true });
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
@@ -55,7 +56,11 @@ const Auth = () => {
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Something went wrong";
-      toast({ title: "Authentication error", description: msg });
+      const lower = msg.toLowerCase();
+      const description = lower.includes("fetch") || lower.includes("network")
+        ? "Connection error — check your internet and try again."
+        : msg;
+      toast({ title: "Authentication error", description });
     } finally {
       setSubmitting(false);
     }

@@ -105,7 +105,6 @@ export const getProofData = (): ProofData => {
         return validated.data as ProofData;
       }
       // Invalid data structure, reset to defaults
-      console.warn("Invalid proof data in localStorage, resetting to defaults");
       localStorage.setItem('buddy-proof-data', JSON.stringify(defaultProofData));
       return defaultProofData;
     }

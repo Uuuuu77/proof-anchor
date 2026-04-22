@@ -73,6 +73,37 @@ export type Database = {
           },
         ]
       }
+
+      proof_items: {
+        Row: {
+          content: Json
+          created_at: string
+          id: string
+          position: number
+          section: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          content: Json
+          created_at?: string
+          id?: string
+          position?: number
+          section: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          content?: Json
+          created_at?: string
+          id?: string
+          position?: number
+          section?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           avatar_url: string | null

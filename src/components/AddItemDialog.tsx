@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { toast } from "sonner";
 
 type SectionType = "built" | "learned" | "shipped" | "endured";
 
@@ -50,6 +51,8 @@ const sectionConfig: Record<
   },
 };
 
+const DATE_REGEX = /^\d{4}-(0[1-9]|1[0-2])$/;
+
 export const AddItemDialog = ({
   open,
   onOpenChange,
@@ -57,17 +60,34 @@ export const AddItemDialog = ({
   onAdd,
 }: AddItemDialogProps) => {
   const [formData, setFormData] = useState<Record<string, string>>({});
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const firstFieldRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
   const config = sectionConfig[section];
+
+  useEffect(() => {
+    if (open) {
+      window.setTimeout(() => firstFieldRef.current?.focus(), 50);
+    }
+  }, [open]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     const requiredFields = config.fields.filter((f) => !f.optional);
     const hasAllRequired = requiredFields.every((f) => formData[f.name]?.trim());
-    
+
     if (!hasAllRequired) return;
-    
+
+    const nextErrors: Record<string, string> = {};
+    if ("date" in formData && formData.date && !DATE_REGEX.test(formData.date.trim())) {
+      nextErrors.date = "Use YYYY-MM format (example: 2026-04).";
+    }
+
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
+
     onAdd(formData);
+    toast.success(`Added to ${section.charAt(0).toUpperCase()}${section.slice(1)}`);
     setFormData({});
     onOpenChange(false);
   };
@@ -75,6 +95,7 @@ export const AddItemDialog = ({
   const handleOpenChange = (newOpen: boolean) => {
     if (!newOpen) {
       setFormData({});
+      setErrors({});
     }
     onOpenChange(newOpen);
   };
@@ -86,11 +107,12 @@ export const AddItemDialog = ({
           <DialogTitle>{config.title}</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
-          {config.fields.map((field) => (
+          {config.fields.map((field, idx) => (
             <div key={field.name} className="space-y-2">
               <Label htmlFor={field.name}>{field.label}</Label>
               {field.multiline ? (
                 <Textarea
+                  ref={idx === 0 ? (firstFieldRef as React.RefObject<HTMLTextAreaElement>) : undefined}
                   id={field.name}
                   value={formData[field.name] || ""}
                   onChange={(e) =>
@@ -100,6 +122,7 @@ export const AddItemDialog = ({
                 />
               ) : (
                 <Input
+                  ref={idx === 0 ? (firstFieldRef as React.RefObject<HTMLInputElement>) : undefined}
                   id={field.name}
                   value={formData[field.name] || ""}
                   onChange={(e) =>
@@ -107,6 +130,7 @@ export const AddItemDialog = ({
                   }
                 />
               )}
+              {errors[field.name] && <p className="text-xs text-destructive">{errors[field.name]}</p>}
             </div>
           ))}
           <DialogFooter>
