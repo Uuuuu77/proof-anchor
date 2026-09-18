@@ -96,7 +96,7 @@ export const AssistantPanel = ({ open, onClose, proofData }: AssistantPanelProps
 
   const clearConversation = async () => {
     if (!activeId) return;
-    await supabase.from("messages").delete().eq("conversation_id", activeId);
+    await supabase.from("buddy_messages" as any).delete().eq("conversation_id", activeId);
     setMessages([]);
     toast({ title: "Conversation cleared" });
   };
@@ -128,7 +128,7 @@ export const AssistantPanel = ({ open, onClose, proofData }: AssistantPanelProps
     setInput("");
     setLoading(true);
 
-    await supabase.from("messages").insert({
+    await supabase.from("buddy_messages" as any).insert({
       conversation_id: conversationId,
       user_id: session.user.id,
       role: "user",
@@ -207,13 +207,13 @@ export const AssistantPanel = ({ open, onClose, proofData }: AssistantPanelProps
       }
 
       if (assistantSoFar.trim()) {
-        await supabase.from("messages").insert({
+        await supabase.from("buddy_messages" as any).insert({
           conversation_id: conversationId,
           user_id: session.user.id,
           role: "assistant",
           content: assistantSoFar,
         });
-        await supabase.from("conversations").update({ updated_at: new Date().toISOString() }).eq("id", conversationId);
+        await supabase.from("buddy_conversations" as any).update({ updated_at: new Date().toISOString() }).eq("id", conversationId);
         refresh();
       }
     } catch {
