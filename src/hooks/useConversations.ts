@@ -5,8 +5,7 @@ import { useAuth } from "@/hooks/useAuth";
 export interface ConversationRow {
   id: string;
   title: string;
-  updated_at: string;
-  created_at: string;
+  started_at: string;
 }
 
 export interface MessageRow {
@@ -28,9 +27,9 @@ export const useConversations = () => {
     }
     setLoading(true);
     const { data, error } = await supabase
-      .from("conversations")
-      .select("id, title, updated_at, created_at")
-      .order("updated_at", { ascending: false });
+      .from("buddy_conversations" as any)
+      .select("id, title, started_at")
+      .order("started_at", { ascending: false });
     if (!error && data) setConversations(data);
     setLoading(false);
   }, [user]);
@@ -42,9 +41,9 @@ export const useConversations = () => {
   const createConversation = useCallback(async (): Promise<string | null> => {
     if (!user) return null;
     const { data, error } = await supabase
-      .from("conversations")
-      .insert({ user_id: user.id, title: "New conversation" })
-      .select("id, title, updated_at, created_at")
+      .from("buddy_conversations" as any)
+      .insert({ title: "New conversation" })
+      .select("id, title, started_at")
       .single();
     if (error || !data) return null;
     setConversations((prev) => [data, ...prev]);
@@ -65,7 +64,7 @@ export const useConversations = () => {
 
   const fetchMessages = useCallback(async (conversationId: string): Promise<MessageRow[]> => {
     const { data, error } = await supabase
-      .from("messages")
+      .from("buddy_messages" as any)
       .select("id, role, content, created_at")
       .eq("conversation_id", conversationId)
       .order("created_at", { ascending: true });
@@ -76,7 +75,7 @@ export const useConversations = () => {
   const insertMessage = useCallback(
     async (conversationId: string, role: "user" | "assistant", content: string) => {
       if (!user) return;
-      await supabase.from("messages").insert({
+      await supabase.from("buddy_messages" as any).insert({
         conversation_id: conversationId,
         user_id: user.id,
         role,
