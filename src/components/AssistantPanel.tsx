@@ -224,7 +224,7 @@ export const AssistantPanel = ({ open, onClose, proofData }: AssistantPanelProps
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter" && !e.shiftKey) {
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
       e.preventDefault();
       sendMessage(input);
     }
@@ -311,14 +311,17 @@ export const AssistantPanel = ({ open, onClose, proofData }: AssistantPanelProps
           </div>
 
           <div className="px-4 pb-5 pt-3 border-t border-divider shrink-0">
+            <label htmlFor="buddy-message" className="sr-only">Message Buddy</label>
             <div className="flex items-end gap-2 bg-secondary rounded-xl border border-divider focus-within:border-accent focus-within:ring-1 focus-within:ring-accent transition-all px-3 py-2.5">
               <textarea
+                id="buddy-message"
                 ref={inputRef}
                 value={input}
-                onChange={(e) => setInput(e.target.value)}
+                onChange={(e) => setInput(e.target.value.slice(0, 4000))}
                 onKeyDown={handleKeyDown}
-                placeholder="Ask anything…"
+                placeholder={isOffline ? "Waiting for connection…" : "Ask Buddy anything…"}
                 rows={1}
+                maxLength={4000}
                 className="flex-1 bg-transparent text-sm text-body placeholder:text-text-muted resize-none outline-none leading-relaxed max-h-32 overflow-y-auto"
                 onInput={(e) => {
                   const el = e.currentTarget;
@@ -326,11 +329,14 @@ export const AssistantPanel = ({ open, onClose, proofData }: AssistantPanelProps
                   el.style.height = Math.min(el.scrollHeight, 128) + "px";
                 }}
               />
-              <button onClick={() => sendMessage(input)} disabled={!input.trim() || loading || isOffline} className="shrink-0 w-7 h-7 rounded-lg bg-accent text-accent-foreground flex items-center justify-center hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed transition-all" aria-label="Send message">
+              <button onClick={() => sendMessage(input)} disabled={!input.trim() || loading || isOffline} className="shrink-0 w-8 h-8 rounded-lg bg-accent text-accent-foreground flex items-center justify-center hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed transition-all" aria-label="Send message">
                 {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
               </button>
             </div>
-            <p className="text-center text-[10px] text-text-muted mt-2">Enter to send · Shift+Enter for new line</p>
+            <div className="flex items-center justify-between px-1 mt-2">
+              <p className="text-[10px] text-text-muted">Enter to send · Shift+Enter for new line</p>
+              <p className={`text-[10px] tabular-nums ${input.length > 3600 ? "text-destructive" : "text-text-muted"}`}>{input.length}/4000</p>
+            </div>
           </div>
         </div>
       </div>
