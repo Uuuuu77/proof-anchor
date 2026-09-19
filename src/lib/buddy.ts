@@ -2,12 +2,9 @@ import { supabase } from '@/integrations/supabase/client'
 
 export type ClaimStatus = 'Verified' | 'Unverified'
 export type Claim = { text: string; status: ClaimStatus; source: string }
+export type Provider = 'groq' | 'google' | 'firecrawl'
 
-const facts = [
-  'CoinByte CLI', 'Byte AI', 'Identity Forge', 'AlgoByte', 'Byte Explorer', 'ClawByte',
-  'Ethereum', 'Polygon', 'Solana', 'Base', 'Celo', 'USDC', 'USDT', 'cUSD',
-]
-
+const facts = ['CoinByte CLI', 'Byte AI', 'Identity Forge', 'AlgoByte', 'Byte Explorer', 'ClawByte', 'Ethereum', 'Polygon', 'Solana', 'Base', 'Celo', 'USDC', 'USDT', 'cUSD']
 const sourceCopy = 'CoinByte ships CoinByte CLI, Byte AI, Identity Forge, AlgoByte, Byte Explorer, and ClawByte. It supports Ethereum, Polygon, Solana, Base, and Celo, with USDC, USDT, and cUSD.'
 
 export function auditClaims(copy = sourceCopy): Claim[] {
@@ -28,14 +25,28 @@ export function buildBrief() {
   ]
 }
 
-export async function persistChat(content: string, reply: string, route = 'frontier') {
+export async function askProvider(prompt: string, provider: Exclude<Provider, 'firecrawl'> = 'groq') {
+  const { data, error } = await supabase.functions.invoke('buddy-chat', { body: { prompt, provider } })
+  if (error) throw error
+  if (data?.error) throw new Error(data.error)
+  return data as { text: string; model: string }
+}
+
+export async function scrapeUrl(url: string) {
+  const { data, error } = await supabase.functions.invoke('buddy-chat', { body: { provider: 'firecrawl', url } })
+  if (error) throw error
+  if (data?.error) throw new Error(data.error)
+  return data as { text: string; model: string }
+}
+
+export async function persistChat(content: string, reply: string, route = 'frontier', detail: Record<string, unknown> = {}) {
   const { data: conversation } = await supabase.from('buddy_conversations').insert({ title: 'Buddy workspace' }).select('id').single()
   if (!conversation) return
   await supabase.from('buddy_messages').insert([
     { conversation_id: conversation.id, role: 'user', content },
     { conversation_id: conversation.id, role: 'assistant', content: reply, model_used: route },
   ])
-  await supabase.from('buddy_actions').insert({ conversation_id: conversation.id, action_type: 'route', detail_json: { route, path: 'rule', grounded: true } })
+  await supabase.from('buddy_actions').insert({ conversation_id: conversation.id, action_type: 'provider_route', detail_json: { route, ...detail, grounded: true } })
 }
 
 export async function loadActions() {

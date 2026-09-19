@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ArrowUpRight, Check, ChevronDown, Circle, LockKeyhole, Sparkles } from 'lucide-react'
-import { auditClaims, buildBrief, loadActions, persistChat, type Claim } from '@/lib/buddy'
+import { askProvider, auditClaims, buildBrief, loadActions, persistChat, type Claim, type Provider } from '@/lib/buddy'
 import './App.css'
 
 type Action = { id: string; action_type: string; detail_json: { route?: string }; created_at: string }
@@ -11,6 +11,8 @@ function App() {
   const [claims, setClaims] = useState<Claim[]>([])
   const [showActions, setShowActions] = useState(false)
   const [actions, setActions] = useState<Action[]>([])
+  const [busy, setBusy] = useState(false)
+  const [provider, setProvider] = useState<Provider>('groq')
   const brief = buildBrief()
 
   useEffect(() => {
@@ -20,15 +22,21 @@ function App() {
 
   async function ask() {
     const text = query.trim()
-    if (!text) return
-    const route = /coinbyte|mbote|portfolio|code|architecture|strategy/i.test(text) ? 'frontier' : /private|local-only|financial|budget/i.test(text) ? 'ollama' : 'groq'
-    const reply = route === 'frontier'
-      ? 'I can route this to the frontier service. Before I make a claim, I need the relevant source file or a verified fact in the library.'
-      : 'This is ready for the Groq service. I will keep the response grounded in the library context loaded for this request.'
-    setMessages((current) => [...current, { role: 'user', content: text }, { role: 'assistant', content: reply }])
+    if (!text || busy) return
+    setBusy(true)
     setQuery('')
-    await persistChat(text, reply, route)
-    setActions(await loadActions())
+    setMessages((current) => [...current, { role: 'user', content: text }])
+    try {
+      const result = await askProvider(`You are Buddy. Use only the provided library context and be concise. If the context does not support an answer, say so.\n\nLibrary context: goals.md, soul.md, project files.\n\nUser request: ${text}`, provider === 'firecrawl' ? 'groq' : provider)
+      const reply = result.text || 'The provider returned no grounded answer.'
+      setMessages((current) => [...current, { role: 'assistant', content: reply }])
+      await persistChat(text, reply, result.model, { provider, path: 'supabase-edge-function' })
+      setActions(await loadActions())
+    } catch (error) {
+      setMessages((current) => [...current, { role: 'assistant', content: `Provider unavailable. ${error instanceof Error ? error.message : 'Check the Buddy edge function deployment.'}` }])
+    } finally {
+      setBusy(false)
+    }
   }
 
   return <main className="buddy-shell">
@@ -57,6 +65,11 @@ function App() {
 
     <section className="chat-section">
       <div className="section-heading"><div><p className="eyebrow">Ask Buddy</p><h2>What are you working through?</h2></div><span className="route-note">rules first / sources always</span></div>
+      <div className="provider-bar" aria-label="Provider selection">
+        <span className="provider-label">Provider</span>
+        {(['groq', 'google'] as const).map((item) => <button key={item} className={provider === item ? 'provider-choice active' : 'provider-choice'} onClick={() => setProvider(item)} disabled={busy}>{item === 'groq' ? 'Groq' : 'Google AI Studio'}</button>)}
+        <span className="provider-secure">keys stay server-side</span>
+      </div>
       <div className="thread">{messages.length === 0 ? <div className="empty-thread"><span>01</span><p>Ask about CoinByte, Mbote, your portfolio, or Buddy itself.</p></div> : messages.map((message, index) => <div className={`message ${message.role}`} key={`${message.role}-${index}`}><span>{message.role === 'user' ? 'you' : 'buddy'}</span><p>{message.content}</p></div>)}</div>
       <div className="composer"><textarea value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); ask() } }} placeholder="Write a question or point Buddy at a decision..." rows={2} /><button onClick={ask} aria-label="Send to Buddy"><ArrowUpRight size={19} /></button></div>
     </section>
