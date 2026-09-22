@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowUp, ChevronDown, Clock3, FileText, Github, Menu, Search, Settings2, Sparkles, X, Zap } from 'lucide-react'
+import { ArrowUp, ChevronDown, Clock3, FileText, Github, Menu, Search, Settings2, X, Zap } from 'lucide-react'
 import { askProvider, auditClaims, buildBrief, loadActions, persistChat, type Claim, type Provider } from '@/lib/buddy'
 import './App.css'
 
@@ -47,12 +47,12 @@ function App() {
     <header className="topbar">
       <button className="icon-button menu-button" onClick={() => setSidebarOpen(true)} aria-label="Open navigation"><Menu size={24} /></button>
       <div className="mode-wrap"><button className="mode-button" onClick={() => setModeOpen(!modeOpen)}>{mode}<ChevronDown size={18} /></button>{modeOpen && <div className="mode-menu">{(['Chat', 'Work', 'Code'] as Mode[]).map((item) => <button key={item} onClick={() => { setMode(item); setModeOpen(false) }}><strong>{item}</strong><span>{item === 'Chat' ? 'Get answers fast' : item === 'Work' ? 'Get complex tasks done' : 'See what shipped'}</span></button>)}</div>}</div>
-      <div className="brand-mark"><Sparkles size={20} /></div>
+      <div className="brand-mark"><img src="/favicon.svg" alt="Buddy" /></div>
     </header>
 
     {sidebarOpen && <><button className="scrim" onClick={() => setSidebarOpen(false)} aria-label="Close navigation" /><aside className="sidebar"><div className="sidebar-top"><button className="mode-button">{mode}<ChevronDown size={18} /></button><Search size={22} /></div><nav>{navItems.filter((item) => item.modes.includes(mode)).map(({ label, icon: Icon }) => <button key={label} className="nav-item" onClick={() => setSidebarOpen(false)}><Icon size={22} />{label}</button>)}</nav><div className="sidebar-projects"><p>Projects <span>+</span></p><span>CoinByte</span><span>Mbote Foundation</span><span>Portfolio</span></div><button className="new-button" onClick={() => { setMessages([]); setSidebarOpen(false) }}><span>+</span> New {mode === 'Code' ? 'session' : 'chat'}</button><div className="profile"><b>JN</b><div><strong>John</strong><small>Private workspace</small></div></div></aside></>}
 
-    <section className={`hero mode-${mode.toLowerCase()}`}><div className="buddy-glyph">B</div><p className="greeting">Afternoon John,<br />{greeting}</p><span className="status-chip">grounded / private</span></section>
+    <section className={`hero mode-${mode.toLowerCase()}`}><div className="buddy-glyph"><img src="/favicon.svg" alt="Buddy" /></div><p className="greeting">Afternoon John,<br />{greeting}</p><span className="status-chip">grounded / private</span></section>
 
     {mode === 'Chat' && <section className="chat-content"><div className="thread">{messages.length === 0 ? <p className="empty">No conversation yet. Ask about CoinByte, Mbote, your portfolio, or Buddy.</p> : messages.map((message, index) => <div className={`message ${message.role}`} key={`${message.role}-${index}`}><span>{message.role === 'user' ? 'you' : 'buddy'}</span><p>{message.content}</p></div>)}</div><div className="composer"><textarea value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); ask() } }} placeholder="Ask anything" rows={1} /><button onClick={ask} disabled={busy} aria-label="Send"><ArrowUp size={20} /></button></div><div className="provider-row"><span>Model</span>{(['groq', 'google'] as const).map((item) => <button key={item} className={provider === item ? 'selected' : ''} onClick={() => setProvider(item)}>{item === 'groq' ? 'Groq' : 'Google AI Studio'}</button>)}</div></section>}
 
