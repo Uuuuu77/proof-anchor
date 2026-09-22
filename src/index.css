@@ -134,6 +134,11 @@
   p {
     color: hsl(var(--text-body));
   }
+
+  body {
+    background: #19181d;
+    color: #f8f7f4;
+  }
 }
 
 @keyframes fadeInUp {
