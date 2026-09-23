@@ -9,14 +9,13 @@ const SUPABASE_PUBLISHABLE_KEY = typeof import.meta !== 'undefined' && import.me
   ? import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
   : process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 
-if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) {
-  throw new Error('Supabase public configuration is missing.');
-}
+const SAFE_SUPABASE_URL = SUPABASE_URL || 'https://placeholder.supabase.co';
+const SAFE_SUPABASE_KEY = SUPABASE_PUBLISHABLE_KEY || 'placeholder-public-key';
 
 // Import the supabase client like this:
 // import { supabase } from "@/integrations/supabase/client";
 
-export const supabase = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+export const supabase = createClient<Database>(SAFE_SUPABASE_URL, SAFE_SUPABASE_KEY, {
   auth: {
     persistSession: true,
     autoRefreshToken: true,
