@@ -3,13 +3,15 @@
 import { useEffect, useState } from 'react'
 import { ArrowUp, BookOpen, CheckCircle2, ChevronDown, Clock3, FileText, Github, Menu, PanelLeftClose, Plus, Search, Settings2, Sparkles, X, Zap } from 'lucide-react'
 import { askProvider, auditClaims, buildBrief, loadActions, persistChat, type Claim } from '@/lib/buddy'
+import { supabase } from '@/integrations/supabase/client'
 import './App.css'
 
 type Mode = 'Chat' | 'Work' | 'Code'
 type Surface = 'overview' | 'skills' | 'connectors' | 'instructions' | 'memories' | 'scheduled'
 type Action = { id: string; action_type: string; detail_json: { route?: string }; created_at: string }
 
-const projects = [
+type Project = { id?: string; name: string; meta: string; description?: string; slug?: string; repo?: string | null }
+const fallbackProjects: Project[] = [
   { name: 'CoinByte', meta: 'Product, strategy, and launch' },
   { name: 'Mbote Foundation', meta: 'Mission, programs, and operations' },
   { name: 'Portfolio', meta: 'Personal brand and proof' },
@@ -18,8 +20,8 @@ const projects = [
 const navItems: { label: string; icon: typeof Zap; surface: Surface; modes: Mode[]; enabled: boolean; hint?: string }[] = [
   { label: 'Skills', icon: Zap, surface: 'skills', modes: ['Work'], enabled: true },
   { label: 'Connectors', icon: Github, surface: 'connectors', modes: ['Chat', 'Work', 'Code'], enabled: true },
-  { label: 'Instructions', icon: Settings2, surface: 'instructions', modes: ['Chat', 'Work'], enabled: false, hint: 'Database wiring next' },
-  { label: 'Memories', icon: FileText, surface: 'memories', modes: ['Chat', 'Work'], enabled: false, hint: 'Database wiring next' },
+  { label: 'Instructions', icon: Settings2, surface: 'instructions', modes: ['Chat', 'Work'], enabled: true },
+  { label: 'Memories', icon: FileText, surface: 'memories', modes: ['Chat', 'Work'], enabled: true },
   { label: 'Scheduled', icon: Clock3, surface: 'scheduled', modes: ['Work'], enabled: false, hint: 'Cron not connected' },
 ]
 
@@ -28,7 +30,9 @@ function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [modeOpen, setModeOpen] = useState(false)
   const [surface, setSurface] = useState<Surface>('overview')
-  const [project, setProject] = useState(projects[0])
+  const [projects, setProjects] = useState<Project[]>(fallbackProjects)
+  const [project, setProject] = useState<Project>(fallbackProjects[0])
+  const [projectsLoading, setProjectsLoading] = useState(true)
   const [projectOpen, setProjectOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [messages, setMessages] = useState<{ role: 'user' | 'assistant'; content: string }[]>([])
@@ -38,7 +42,15 @@ function App() {
   const [actionsOpen, setActionsOpen] = useState(false)
   const brief = buildBrief()
 
-  useEffect(() => { setClaims(auditClaims()); loadActions().then(setActions) }, [])
+  useEffect(() => {
+    setClaims(auditClaims()); loadActions().then(setActions)
+    supabase.auth.getSession().then(async ({ data }) => {
+      if (!data.session) { setProjectsLoading(false); return }
+      const response = await fetch('/api/workspace/projects', { headers: { Authorization: `Bearer ${data.session.access_token}` } })
+      if (response.ok) { const rows = await response.json(); const next = rows.map((row: { id: string; name: string; description: string; slug: string; repo: string | null }) => ({ ...row, meta: row.description })); if (next.length) { setProjects(next); setProject(next[0]) } }
+      setProjectsLoading(false)
+    }).catch(() => setProjectsLoading(false))
+  }, [])
 
   async function ask() {
     const text = query.trim()
@@ -52,6 +64,16 @@ function App() {
     finally { setBusy(false) }
   }
 
+  async function createProject() {
+    const name = window.prompt('Project name')?.trim()
+    if (!name) return
+    const description = window.prompt('Short description')?.trim() ?? ''
+    const { data } = await supabase.auth.getSession()
+    if (!data.session) return
+    const response = await fetch('/api/workspace/projects', { method: 'POST', headers: { Authorization: `Bearer ${data.session.access_token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ name, description }) })
+    if (response.ok) { const row = await response.json(); const next = { ...row, meta: row.description }; setProjects((current) => [...current, next]); setProject(next); setProjectOpen(false) }
+  }
+
   const setModeAndReset = (next: Mode) => { setMode(next); setSurface('overview'); setModeOpen(false) }
   const greeting = mode === 'Code' ? 'see what shipped?' : mode === 'Work' ? 'start a task?' : 'think clearly?'
 
@@ -59,7 +81,7 @@ function App() {
     <aside className={`sidebar ${sidebarOpen ? 'is-open' : ''}`}>
       <div className="sidebar-brand"><div className="brand-mark"><img src="/favicon.svg" alt="Buddy" /></div><div><strong>buddy</strong><small>personal operating system</small></div><button className="close-sidebar" onClick={() => setSidebarOpen(false)} aria-label="Close navigation"><PanelLeftClose size={18} /></button></div>
       <div className="workspace-label">WORKSPACE <span>PRIVATE</span></div>
-      <div className="project-picker"><button onClick={() => setProjectOpen(!projectOpen)}><span className="project-dot" /> <span><b>{project.name}</b><small>{project.meta}</small></span><ChevronDown size={16} /></button>{projectOpen && <div className="project-menu">{projects.map((item) => <button key={item.name} onClick={() => { setProject(item); setProjectOpen(false); setSidebarOpen(false) }}><span className="project-dot" /><span><b>{item.name}</b><small>{item.meta}</small></span>{item.name === project.name && <CheckCircle2 size={15} />}</button>)}<button className="disabled-row" disabled><Plus size={15} /> New project <small>Coming next</small></button></div>}</div>
+      <div className="project-picker"><button onClick={() => setProjectOpen(!projectOpen)}><span className="project-dot" /> <span><b>{project.name}</b><small>{project.meta}</small></span><ChevronDown size={16} /></button>{projectOpen && <div className="project-menu">{projectsLoading ? <div className="project-loading">Loading projects…</div> : projects.map((item) => <button key={item.name} onClick={() => { setProject(item); setProjectOpen(false); setSidebarOpen(false) }}><span className="project-dot" /><span><b>{item.name}</b><small>{item.meta}</small></span>{item.name === project.name && <CheckCircle2 size={15} />}</button>)}<button className="disabled-row" onClick={createProject}><Plus size={15} /> New project <small>Create in Postgres</small></button></div>}</div>
       <nav className="side-nav" aria-label="Workspace navigation">{navItems.filter((item) => item.modes.includes(mode)).map(({ label, icon: Icon, surface: target, enabled, hint }) => <button key={label} className={`nav-item ${surface === target ? 'active' : ''} ${!enabled ? 'disabled' : ''}`} onClick={() => enabled && setSurface(target)} disabled={!enabled} title={!enabled ? hint : undefined}><Icon size={18} /><span>{label}</span>{!enabled && <small>{hint}</small>}</button>)}</nav>
       <div className="sidebar-footer"><div className="connection-state"><span className="pulse" /><span><b>Workspace online</b><small>OAuth and storage setup pending</small></span></div><button className="profile"><span>JN</span><span><b>John Njuguna</b><small>Owner</small></span></button></div>
     </aside>
