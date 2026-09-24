@@ -8,7 +8,8 @@
     "build": "next build",
     "build:dev": "next build",
     "lint": "eslint .",
-    "preview": "next start"
+    "preview": "next start",
+    "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",
