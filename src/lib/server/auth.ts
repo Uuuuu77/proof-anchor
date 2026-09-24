@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server'
 
-type AuthorizedUser = { id: string; email: string }
+type AuthorizedUser = { id: string; email: string; accessToken: string }
 
 function bearerToken(request: NextRequest) {
   return request.headers.get('authorization')?.replace(/^Bearer\s+/i, '').trim() || request.cookies.get('buddy_access_token')?.value
@@ -23,5 +23,5 @@ export async function requireBuddyUser(request: NextRequest): Promise<Authorized
   if (!response.ok) return null
   const user = await response.json() as { id?: unknown; email?: unknown }
   if (typeof user.id !== 'string' || !isAllowlistedEmail(user.email)) return null
-  return { id: user.id, email: user.email.trim().toLowerCase() }
+  return { id: user.id, email: user.email.trim().toLowerCase(), accessToken: token }
 }

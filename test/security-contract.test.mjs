@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 
 const auth = fs.readFileSync('src/lib/server/auth.ts', 'utf8')
+const buddyChatRoute = fs.readFileSync('src/app/api/buddy/chat/route.ts', 'utf8')
+const workspaceSkillsRoute = fs.readFileSync('src/app/api/workspace/skills/route.ts', 'utf8')
 const migration = fs.readFileSync('supabase/migrations/20260924150000_secure_buddy_workspace.sql', 'utf8')
 const edge = fs.readFileSync('supabase/functions/buddy-chat/index.ts', 'utf8')
 
@@ -24,4 +26,14 @@ test('the edge model gateway validates a real allowed session before provider ca
   assert.match(edge, /BUDDY_ALLOWED_EMAIL/)
   assert.match(edge, /return json\(\{ error: 'Unauthorized' \}, 401\)/)
   assert.doesNotMatch(edge, /FIRECRAWL_API_KEY/)
+})
+
+test('Buddy gateways forward the normalized verified token exactly once', () => {
+  assert.match(auth, /type AuthorizedUser = \{ id: string; email: string; accessToken: string \}/)
+  assert.match(auth, /accessToken: token/)
+
+  for (const route of [buddyChatRoute, workspaceSkillsRoute]) {
+    assert.match(route, /Authorization: `Bearer \$\{user\.accessToken\}`/)
+    assert.doesNotMatch(route, /Bearer \$\{request\.headers\.get\('authorization'\)\}/)
+  }
 })
