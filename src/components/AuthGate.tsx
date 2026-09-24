@@ -30,7 +30,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     const { error: authError } = await supabase.auth.signInWithOAuth({
       provider: nextProvider,
       options: {
-        redirectTo: process.env.NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL || `${window.location.origin}/auth/callback`,
+        redirectTo: `${window.location.origin}/auth/callback`,
       },
     })
     if (authError) {
