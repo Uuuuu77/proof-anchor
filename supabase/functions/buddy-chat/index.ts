@@ -5,7 +5,7 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
 
-type Provider = 'groq' | 'google' | 'firecrawl'
+type Provider = 'groq' | 'google'
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
@@ -33,26 +33,16 @@ async function callTextProvider(provider: Exclude<Provider, 'firecrawl'>, prompt
   return { text: data.candidates?.[0]?.content?.parts?.[0]?.text ?? '', model: 'google/gemini-2.0-flash' }
 }
 
-async function crawl(url: string) {
-  const response = await fetch('https://api.firecrawl.dev/v1/scrape', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${Deno.env.get('FIRECRAWL_API_KEY')}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ url, formats: ['markdown'], onlyMainContent: true }),
-  })
-  const data = await response.json()
-  if (!response.ok) throw new Error(data?.error ?? 'Firecrawl request failed')
-  return { text: data.data?.markdown ?? '', model: 'firecrawl/scrape' }
-}
-
 serve(async (request) => {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
   try {
-    const { prompt, provider = 'groq', url } = await request.json()
-    if (provider === 'firecrawl') {
-      if (!url) return json({ error: 'A URL is required for Firecrawl.' }, 400)
-      return json(await crawl(url))
-    }
-    if (!prompt || typeof prompt !== 'string') return json({ error: 'A prompt is required.' }, 400)
+    const userResponse = await fetch(`${Deno.env.get('SUPABASE_URL')}/auth/v1/user`, { headers: { apikey: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '', Authorization: request.headers.get('Authorization') ?? '' } })
+    const user = userResponse.ok ? await userResponse.json() : null
+    const allowedEmail = Deno.env.get('BUDDY_ALLOWED_EMAIL')?.trim().toLowerCase()
+    if (!user?.email || !allowedEmail || user.email.toLowerCase() !== allowedEmail) return json({ error: 'Unauthorized' }, 401)
+    const { prompt, provider = 'groq' } = await request.json()
+    if (!prompt || typeof prompt !== 'string' || prompt.length > 12000) return json({ error: 'A prompt between 1 and 12,000 characters is required.' }, 400)
+    if (provider !== 'groq' && provider !== 'google') return json({ error: 'Unknown provider.' }, 400)
     return json(await callTextProvider(provider, prompt))
   } catch (error) {
     return json({ error: error instanceof Error ? error.message : 'Provider request failed.' }, 500)

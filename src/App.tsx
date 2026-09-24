@@ -50,7 +50,7 @@ function App() {
 
   useEffect(() => {
     setClaims(auditClaims()); loadActions().then(setActions)
-    fetch('/api/github/status').then((response) => response.ok ? response.json() : []).then(setRepositories).catch(() => setRepositories([]))
+    supabase.auth.getSession().then(({ data }) => data.session ? fetch('/api/github/status', { headers: { Authorization: `Bearer ${data.session.access_token}` } }) : null).then((response) => response?.ok ? response.json() : []).then(setRepositories).catch(() => setRepositories([]))
     supabase.auth.getSession().then(async ({ data }) => {
       if (!data.session) { setProjectsLoading(false); return }
       const response = await fetch('/api/workspace/projects', { headers: { Authorization: `Bearer ${data.session.access_token}` } })
@@ -64,7 +64,8 @@ function App() {
     if (!text || busy) return
     setBusy(true); setQuery(''); setMessages((current) => [...current, { role: 'user', content: text }])
     try {
-      const response = await fetch('/api/buddy/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ provider: mode === 'Code' ? 'google' : 'groq', prompt: `You are Buddy, John's personal assistant. Active project: ${project.name}. Mode: ${mode}. Use grounded context and be concise. User request: ${text}` }) })
+      const { data: auth } = await supabase.auth.getSession(); if (!auth.session) throw new Error('Your session has expired. Sign in again.');
+      const response = await fetch('/api/buddy/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.session.access_token}` }, body: JSON.stringify({ provider: mode === 'Code' ? 'google' : 'groq', prompt: `You are Buddy, John's personal assistant. Active project: ${project.name}. Mode: ${mode}. Use grounded context and be concise. User request: ${text}` }) })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Buddy could not answer.')
       setMessages((current) => [...current, { role: 'assistant', content: result.text || 'No grounded answer returned.' }])
