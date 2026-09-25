@@ -1,9 +1,10 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { ArrowUp, BookOpen, CheckCircle2, ChevronDown, Clock3, FileText, Github, Menu, PanelLeftClose, Plus, Search, Settings2, Sparkles, X, Zap } from 'lucide-react'
+import { ArrowUp, BookOpen, CheckCircle2, ChevronDown, Clock3, FileText, Github, LogOut, Menu, PanelLeftClose, Plus, Search, Settings2, Sparkles, X, Zap } from 'lucide-react'
 import { auditClaims, buildBrief, loadActions, persistChat, type Claim } from '@/lib/buddy'
 import { supabase } from '@/integrations/supabase/client'
+import { useAuth } from '@/hooks/useAuth'
 import './App.css'
 
 type Mode = 'Chat' | 'Work' | 'Code'
@@ -26,6 +27,7 @@ const navItems: { label: string; icon: typeof Zap; surface: Surface; modes: Mode
 ]
 
 function App() {
+  const { signOut } = useAuth()
   const [mode, setMode] = useState<Mode>('Chat')
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [modeOpen, setModeOpen] = useState(false)
@@ -107,7 +109,7 @@ function App() {
       <div className="workspace-label">WORKSPACE <span>PRIVATE</span></div>
       <div className="project-picker"><button onClick={() => setProjectOpen(!projectOpen)}><span className="project-dot" /> <span><b>{project.name}</b><small>{project.meta}</small></span><ChevronDown size={16} /></button>{projectOpen && <div className="project-menu">{projectsLoading ? <div className="project-loading">Loading projects…</div> : projects.map((item) => <button key={item.name} onClick={() => { setProject(item); loadContent(item); setProjectOpen(false); setSidebarOpen(false) }}><span className="project-dot" /><span><b>{item.name}</b><small>{item.meta}</small></span>{item.name === project.name && <CheckCircle2 size={15} />}</button>)}<button className="disabled-row" onClick={createProject}><Plus size={15} /> New project <small>Create in Postgres</small></button></div>}</div>
       <nav className="side-nav" aria-label="Workspace navigation">{navItems.filter((item) => item.modes.includes(mode)).map(({ label, icon: Icon, surface: target, enabled, hint }) => <button key={label} className={`nav-item ${surface === target ? 'active' : ''} ${!enabled ? 'disabled' : ''}`} onClick={() => enabled && setSurface(target)} disabled={!enabled} title={!enabled ? hint : undefined}><Icon size={18} /><span>{label}</span>{!enabled && <small>{hint}</small>}</button>)}</nav>
-      <div className="sidebar-footer"><div className="connection-state"><span className="pulse" /><span><b>Workspace online</b><small>OAuth and storage setup pending</small></span></div><button className="profile"><span>JN</span><span><b>John Njuguna</b><small>Owner</small></span></button></div>
+      <div className="sidebar-footer"><div className="connection-state"><span className="pulse" /><span><b>Workspace online</b><small>Authenticated session protected</small></span></div><button className="profile" onClick={() => void signOut()} aria-label="Sign out"><span>JN</span><span><b>John Njuguna</b><small>Owner</small></span><LogOut size={16} /></button></div>
     </aside>
     {sidebarOpen && <button className="scrim" onClick={() => setSidebarOpen(false)} aria-label="Close navigation" />}
     <section className="main-column">

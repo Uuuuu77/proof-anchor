@@ -5,21 +5,28 @@ Buddy is John's private, Supabase-authenticated operating workspace for grounded
 ## Security contract
 
 - Browser code receives only the Supabase URL and publishable key. Model keys, the Supabase service-role key, database URL, and the allowlisted email are deployment-only environment variables.
-- Email/password Supabase Auth is the active sign-in method. The API and Edge Function independently validate the session and match its email to `BUDDY_ALLOWED_EMAIL`; a valid session alone is not enough.
+- Google and GitHub OAuth are the only active sign-in methods. The Next.js proxy, API, and Edge Function independently validate the session and match its email to `BUDDY_ALLOWED_EMAIL`; a valid session alone is not enough.
 - Every Buddy and legacy Proof File table has RLS. It requires both a record in `buddy_workspace_members` and a row owned by `auth.uid()`.
 - The model gateway accepts only Groq or Gemini requests from that verified user. It does not expose a direct browser-to-provider path.
 
 ## Deploy safely
 
 1. Set the server and Edge Function secrets listed in `.env.example` in Vercel/Supabase. Do not add them to `.env`, client variables, or git.
-2. Apply the schema: `supabase db push`.
-3. Add John's existing Supabase Auth user to the database allowlist. Replace the email and run:
+2. In **Supabase Dashboard → Authentication → URL Configuration**, set the Site URL to the deployed Buddy URL and add both `https://YOUR_DEPLOYED_DOMAIN/auth/callback` and `http://localhost:3000/auth/callback` as Redirect URLs.
+3. In **Authentication → Providers**, enable Google and GitHub. Create an OAuth application with each provider, then paste that provider's Client ID and Client Secret into Supabase. For both providers, use `https://fuanoafqqoqscokxiozb.supabase.co/auth/v1/callback` as the provider-side callback URL. These credentials belong in the Supabase dashboard, never in this repository or Vercel.
+4. Set `BUDDY_ALLOWED_EMAIL` in both Vercel and the Edge Function secrets to John's Google/GitHub email address. It must exactly match the email returned by the provider, apart from case.
+5. Apply the schema: `supabase db push`.
+6. After the first OAuth sign-in, add John's Supabase Auth user to the database allowlist. Replace the email and run:
    ```sql
    INSERT INTO public.buddy_workspace_members (user_id)
    SELECT id FROM auth.users WHERE lower(email) = lower('john@example.com');
    ```
-4. Run the two verification queries at the end of `supabase/migrations/20260924150000_secure_buddy_workspace.sql`. They must show RLS enabled and policies that require membership plus ownership.
-5. Configure Edge Function secrets: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `BUDDY_ALLOWED_EMAIL`, `GROQ_API_KEY`, and `GOOGLE_AI_API_KEY`. Then deploy `buddy-chat`.
+7. Run the two verification queries at the end of `supabase/migrations/20260924150000_secure_buddy_workspace.sql`. They must show RLS enabled and policies that require membership plus ownership.
+8. Configure Edge Function secrets: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `BUDDY_ALLOWED_EMAIL`, `GROQ_API_KEY`, and `GOOGLE_AI_API_KEY`. Then deploy `buddy-chat`.
+
+## Phase 1 live verification
+
+In an incognito window, visit the deployed URL and confirm that the sign-in screen is the only visible page. Sign in with the allowlisted Google or GitHub account, ask Buddy a question, and confirm it responds. Then sign out and reload the URL: the sign-in screen must appear again. A provider cannot work until its Client ID, Client Secret, and callback URL have been configured in the Supabase dashboard.
 
 ## Local development
 

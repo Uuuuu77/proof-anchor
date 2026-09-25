@@ -7,6 +7,10 @@ const buddyChatRoute = fs.readFileSync('src/app/api/buddy/chat/route.ts', 'utf8'
 const workspaceSkillsRoute = fs.readFileSync('src/app/api/workspace/skills/route.ts', 'utf8')
 const migration = fs.readFileSync('supabase/migrations/20260924150000_secure_buddy_workspace.sql', 'utf8')
 const edge = fs.readFileSync('supabase/functions/buddy-chat/index.ts', 'utf8')
+const authGate = fs.readFileSync('src/components/AuthGate.tsx', 'utf8')
+const proxy = fs.readFileSync('src/proxy.ts', 'utf8')
+const browserClient = fs.readFileSync('src/integrations/supabase/client.ts', 'utf8')
+const app = fs.readFileSync('src/App.tsx', 'utf8')
 
 test('allowlist comparison is normalized and fails closed', () => {
   assert.match(auth, /email\.trim\(\)\.toLowerCase\(\) === allowedEmail\.trim\(\)\.toLowerCase\(\)/)
@@ -36,4 +40,27 @@ test('Buddy gateways forward the normalized verified token exactly once', () => 
     assert.match(route, /Authorization: `Bearer \$\{user\.accessToken\}`/)
     assert.doesNotMatch(route, /Bearer \$\{request\.headers\.get\('authorization'\)\}/)
   }
+})
+
+test('OAuth sign-in exposes only the approved providers and redirects to the callback', () => {
+  assert.match(authGate, /signInWithOAuth/)
+  assert.match(authGate, /provider,\s*options: \{ redirectTo: `\$\{window\.location\.origin\}\/auth\/callback` \}/)
+  assert.match(authGate, /signInWith\('google'\)/)
+  assert.match(authGate, /signInWith\('github'\)/)
+  assert.doesNotMatch(authGate, /signInWithPassword|signUp\(/)
+})
+
+test('protected pages require an allowlisted server-validated cookie session', () => {
+  assert.match(browserClient, /createBrowserClient/)
+  assert.match(proxy, /createServerClient/)
+  assert.match(proxy, /supabase\.auth\.getUser\(\)/)
+  assert.match(proxy, /user\.email\.trim\(\)\.toLowerCase\(\) !== allowedEmail/)
+  assert.match(proxy, /redirectToSignIn/)
+  assert.match(proxy, /'\/sign-in'/)
+  assert.match(proxy, /matcher:/)
+})
+
+test('the authenticated workspace exposes a sign-out control', () => {
+  assert.match(app, /const \{ signOut \} = useAuth\(\)/)
+  assert.match(app, /onClick=\{\(\) => void signOut\(\)\}/)
 })
