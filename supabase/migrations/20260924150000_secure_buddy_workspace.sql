@@ -72,28 +72,5 @@ CREATE INDEX IF NOT EXISTS buddy_memories_owner_project_idx ON public.buddy_memo
 -- SELECT tablename, rowsecurity FROM pg_tables WHERE schemaname = 'public' AND tablename LIKE 'buddy_%';
 -- SELECT tablename, policyname, qual, with_check FROM pg_policies WHERE schemaname = 'public' AND tablename LIKE 'buddy_%';
 
--- Existing Proof File tables also require the same explicit workspace membership.
-DO $$
-DECLARE table_name TEXT;
-BEGIN
-  FOREACH table_name IN ARRAY ARRAY['profiles','conversations','messages','proof_items'] LOOP
-    EXECUTE format('DROP POLICY IF EXISTS "Users view own profile" ON public.%I', table_name);
-    EXECUTE format('DROP POLICY IF EXISTS "Users insert own profile" ON public.%I', table_name);
-    EXECUTE format('DROP POLICY IF EXISTS "Users update own profile" ON public.%I', table_name);
-    EXECUTE format('DROP POLICY IF EXISTS "Users delete own profile" ON public.%I', table_name);
-    EXECUTE format('DROP POLICY IF EXISTS "Users view own conversations" ON public.%I', table_name);
-    EXECUTE format('DROP POLICY IF EXISTS "Users insert own conversations" ON public.%I', table_name);
-    EXECUTE format('DROP POLICY IF EXISTS "Users update own conversations" ON public.%I', table_name);
-    EXECUTE format('DROP POLICY IF EXISTS "Users delete own conversations" ON public.%I', table_name);
-    EXECUTE format('DROP POLICY IF EXISTS "Users view own messages" ON public.%I', table_name);
-    EXECUTE format('DROP POLICY IF EXISTS "Users insert own messages" ON public.%I', table_name);
-    EXECUTE format('DROP POLICY IF EXISTS "Users update own messages" ON public.%I', table_name);
-    EXECUTE format('DROP POLICY IF EXISTS "Users delete own messages" ON public.%I', table_name);
-    EXECUTE format('DROP POLICY IF EXISTS "Users view own proof items" ON public.%I', table_name);
-    EXECUTE format('DROP POLICY IF EXISTS "Users insert own proof items" ON public.%I', table_name);
-    EXECUTE format('DROP POLICY IF EXISTS "Users update own proof items" ON public.%I', table_name);
-    EXECUTE format('DROP POLICY IF EXISTS "Users delete own proof items" ON public.%I', table_name);
-    EXECUTE format('DROP POLICY IF EXISTS buddy_member_owns_user_rows ON public.%I', table_name);
-    EXECUTE format('CREATE POLICY buddy_member_owns_user_rows ON public.%I FOR ALL TO authenticated USING (public.is_buddy_workspace_member() AND user_id = auth.uid()) WITH CHECK (public.is_buddy_workspace_member() AND user_id = auth.uid())', table_name);
-  END LOOP;
-END $$;
+-- Legacy Proof File tables are intentionally not changed here. Their ownership
+-- columns differ by installation and must be migrated only after live schema review.
