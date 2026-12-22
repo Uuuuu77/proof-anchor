@@ -51,7 +51,7 @@ Deploy the merged branch on Vercel. Then open https://proof-anchor.vercel.app an
 ## 5. Verify the kill switch
 
 1. Open **Settings** and turn **Kill switch** on.
-2. Ask Buddy a question. The chat must show a paused message, and the network call to `/api/buddy/chat` or `buddy-chat` must return `503` with `paused: true`.
+2. Ask Buddy a question. The chat must show the paused message (`Buddy is paused. Turn off the kill switch in settings to resume.`), and the network call to `/api/buddy/chat` or `buddy-chat` must return `503` with `paused: true`.
 3. Turn **Kill switch** off. Ask again. Buddy must answer.
 
 ## 6. Check RLS and append-only events

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { ArrowUp, BookOpen, CheckCircle2, ChevronDown, Clock3, FileText, Github, LogOut, Menu, PanelLeftClose, Plus, Search, Settings2, ShieldAlert, Sparkles, X, Zap } from 'lucide-react'
 import { auditClaims, buildBrief, loadActions, persistChat, type Claim } from '@/lib/buddy'
+import { chatErrorMessage } from '@/lib/chatError'
 import { supabase } from '@/integrations/supabase/client'
 import { useAuth } from '@/hooks/useAuth'
 import './App.css'
@@ -71,12 +72,14 @@ function App() {
     setBusy(true); setQuery(''); setMessages((current) => [...current, { role: 'user', content: text }])
     try {
       const { data: auth } = await supabase.auth.getSession(); if (!auth.session) throw new Error('Your session has expired. Sign in again.');
-      const response = await fetch('/api/buddy/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.session.access_token}` }, body: JSON.stringify({ provider: mode === 'Code' ? 'google' : 'groq', prompt: `You are Buddy, John's personal assistant. Active project: ${project.name}. Mode: ${mode}. Use grounded context and be concise. User request: ${text}` }) })
-      const result = await response.json()
-      if (!response.ok) throw new Error(result.error || 'Buddy could not answer.')
+      const response = await fetch('/api/buddy/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.session.access_token}` }, body: JSON.stringify({ provider: mode === 'Code' ? 'google' : 'groq', prompt: `You are Buddy, John's personal assistant. Active project: ${project.name}. Mode: ${mode}. Use grounded context and be concise. User request: ${text}` }) }).catch(() => null)
+      if (!response) throw new Error('Unable to reach Buddy right now. Check your connection and try again.')
+      const result = await response.json().catch(() => null)
+      if (!response.ok) throw new Error(chatErrorMessage(response.status, result))
+      if (!result) throw new Error('Buddy returned an unreadable reply. Try again.')
       setMessages((current) => [...current, { role: 'assistant', content: result.text || 'No grounded answer returned.' }])
       await persistChat(text, result.text, result.model, { mode, project: project.name, grounded: true }); setActions(await loadActions())
-    } catch (error) { setMessages((current) => [...current, { role: 'assistant', content: `Unable to reach Buddy right now. ${error instanceof Error ? error.message : 'Try again shortly.'}` }]) }
+    } catch (error) { setMessages((current) => [...current, { role: 'assistant', content: error instanceof Error ? error.message : 'Unable to reach Buddy right now. Try again shortly.' }]) }
     finally { setBusy(false) }
   }
 
