@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { Pool } from 'pg'
 import { requireBuddyUser } from '@/lib/server/auth'
+import { traceSummary } from '@/lib/traceReview'
 
 const pool = new Pool({ connectionString: process.env.POSTGRES_PRISMA_URL ?? process.env.POSTGRES_URL })
 
@@ -41,6 +42,7 @@ export async function GET(request: NextRequest) {
     annotation: row.annotation ?? '',
     annotatedAt: row.annotated_at,
     reviewed: Boolean(row.annotated_at && row.annotation && row.annotation.trim().length > 0),
+    summary: traceSummary(row.payload),
   })))
 }
 

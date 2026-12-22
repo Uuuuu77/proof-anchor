@@ -14,6 +14,13 @@ test('migration creates buddy_trace_reviews with RLS and ownership', () => {
   assert.match(migration, /ALTER TABLE public\.buddy_trace_reviews ENABLE ROW LEVEL SECURITY/)
   assert.match(migration, /CREATE POLICY buddy_trace_reviews_owner ON public\.buddy_trace_reviews/)
   assert.match(migration, /is_buddy_workspace_member\(\) AND owner_id = auth\.uid\(\)/)
+  assert.match(migration, /CREATE OR REPLACE FUNCTION public\.buddy_trace_can_write_metrics/)
+  assert.match(migration, /length\(trim\(annotation\)\) > 0/)
+})
+
+test('traces route includes a payload summary', () => {
+  assert.match(route, /summary: traceSummary\(row\.payload\)/)
+  assert.match(route, /import \{ traceSummary \} from '@\/lib\/traceReview'/)
 })
 
 test('traces route requires an allowlisted user and validates input', () => {
