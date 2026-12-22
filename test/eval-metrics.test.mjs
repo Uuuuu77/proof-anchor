@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { decideEvalWrite, runEvalPost } from '../src/lib/evalMetrics.ts'
+import { runEvalPost } from '../src/lib/evalMetrics.ts'
 
 test('eval writer returns 409 when the trace has no annotation', async () => {
   let persisted = false
@@ -47,9 +47,4 @@ test('eval writer persists and returns 201 once an annotation exists', async () 
   })
   assert.equal(result.status, 201)
   assert.deepEqual(result.body.metrics, { score: 1 })
-})
-
-test('decideEvalWrite stays consistent with the handler', () => {
-  assert.equal(decideEvalWrite({ traceExists: true, annotation: '', traceEventId: 't1' }).status, 409)
-  assert.equal(decideEvalWrite({ traceExists: true, annotation: 'note', traceEventId: 't1' }).status, 201)
 })

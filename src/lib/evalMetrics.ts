@@ -30,16 +30,3 @@ export async function runEvalPost(input: {
   }
   return { status: 201, body: row }
 }
-
-export function decideEvalWrite(input: {
-  traceExists: boolean
-  annotation: string | null | undefined
-  traceEventId: string
-}): { status: 400 | 404 | 409 | 201; error?: string } {
-  if (!input.traceEventId) return { status: 400, error: 'traceEventId is required.' }
-  if (!input.traceExists) return { status: 404, error: 'Trace not found.' }
-  if (!canWriteMetrics(input.annotation)) {
-    return { status: 409, error: 'Trace must be annotated before eval metrics are written.' }
-  }
-  return { status: 201 }
-}
