@@ -56,6 +56,7 @@ function App() {
   const [tracesLoading, setTracesLoading] = useState(false)
   const [evalBusyId, setEvalBusyId] = useState<string | null>(null)
   const [evalWritten, setEvalWritten] = useState<Record<string, boolean>>({})
+  const [evalReportIds, setEvalReportIds] = useState<Record<string, boolean>>({})
   const [repositories, setRepositories] = useState<{ repo: string; connected: boolean; detail: string; updatedAt?: string; url?: string }[]>([])
   const [killSwitch, setKillSwitch] = useState<boolean | null>(null)
   const [settingsBusy, setSettingsBusy] = useState(false)
@@ -110,6 +111,18 @@ function App() {
     const response = await fetch(`/api/workspace/content?projectId=${nextProject.id ?? ''}`, { headers: { Authorization: `Bearer ${data.session.access_token}` } })
     if (response.ok) { const body = await response.json(); setInstruction(body.instruction?.content ?? ''); setMemories(body.memories ?? []) }
   }
+  async function loadEvalReports() {
+    const { data } = await supabase.auth.getSession()
+    if (!data.session) return
+    const response = await fetch('/api/workspace/evals', { headers: { Authorization: `Bearer ${data.session.access_token}` } })
+    if (response.ok) {
+      const rows = await response.json()
+      const next: Record<string, boolean> = {}
+      rows.forEach((row: { traceEventId: string }) => { next[row.traceEventId] = true })
+      setEvalReportIds(next)
+      setEvalWritten((current) => ({ ...next, ...current }))
+    }
+  }
   async function loadTraces() {
     setTracesLoading(true)
     const { data } = await supabase.auth.getSession()
@@ -123,6 +136,7 @@ function App() {
       setTraceDrafts(drafts)
     }
     setTracesLoading(false)
+    loadEvalReports()
   }
   async function writeEval(id: string) {
     setEvalBusyId(id)
