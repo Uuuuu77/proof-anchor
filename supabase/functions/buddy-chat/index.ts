@@ -1,4 +1,5 @@
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts'
+import { checkKillSwitch, enforceBudget } from './policy/index.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -6,12 +7,108 @@ const corsHeaders = {
 }
 
 type Provider = 'groq' | 'google'
+const PROVIDERS: Provider[] = ['groq', 'google']
+const MAX_PROMPT_LENGTH = 12000
+const ESTIMATED_CALL_USD = 0.001
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
 }
 
-async function callTextProvider(provider: Exclude<Provider, 'firecrawl'>, prompt: string) {
+function serviceKey() {
+  return Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+}
+
+function restUrl(path: string) {
+  return `${Deno.env.get('SUPABASE_URL') ?? ''}/rest/v1/${path}`
+}
+
+async function restGet<T>(path: string): Promise<T | null> {
+  try {
+    const response = await fetch(restUrl(path), {
+      headers: { apikey: serviceKey(), Authorization: `Bearer ${serviceKey()}`, Accept: 'application/json' },
+      cache: 'no-store',
+    })
+    if (!response.ok) return null
+    return await response.json() as T
+  } catch {
+    return null
+  }
+}
+
+async function restInsert(table: string, row: Record<string, unknown>): Promise<void> {
+  try {
+    await fetch(restUrl(table), {
+      method: 'POST',
+      headers: { apikey: serviceKey(), Authorization: `Bearer ${serviceKey()}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+      body: JSON.stringify(row),
+    })
+  } catch {
+    // Audit writes are best effort here. They must never leak provider details or block the reply.
+  }
+}
+
+type SettingsRow = { kill_switch: boolean; daily_budget_usd: number | string; timezone: string | null }
+type BudRow = { slug: string; model_policy: { providers?: string[] } | null }
+
+async function loadSettings(ownerId: string): Promise<SettingsRow | null> {
+  const rows = await restGet<SettingsRow[]>(`buddy_settings?owner_id=eq.${encodeURIComponent(ownerId)}&select=kill_switch,daily_budget_usd,timezone&limit=1`)
+  return rows && rows.length > 0 ? rows[0] : null
+}
+
+async function allowedProviders(ownerId: string): Promise<Provider[]> {
+  const rows = await restGet<BudRow[]>(`buddy_buds?owner_id=eq.${encodeURIComponent(ownerId)}&enabled=eq.true&select=slug,model_policy`)
+  if (!rows) return PROVIDERS
+  const coding = rows.find((row) => row.slug === 'coding')
+  const listed = coding?.model_policy?.providers
+  if (!Array.isArray(listed) || listed.length === 0) return PROVIDERS
+  return PROVIDERS.filter((provider) => listed.includes(provider))
+}
+
+function zonedParts(date: Date, timeZone: string): Record<string, string> {
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+  })
+  const parts: Record<string, string> = {}
+  for (const part of formatter.formatToParts(date)) parts[part.type] = part.value
+  return parts
+}
+
+function startOfDayIso(timeZone: string, now = new Date()): string {
+  let zone = timeZone || 'Africa/Nairobi'
+  try {
+    new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(now)
+  } catch {
+    zone = 'Africa/Nairobi'
+  }
+  const parts = zonedParts(now, zone)
+  const base = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day))
+  let guess = base
+  for (let i = 0; i < 2; i += 1) {
+    const local = zonedParts(new Date(guess), zone)
+    const asUtc = Date.UTC(Number(local.year), Number(local.month) - 1, Number(local.day), Number(local.hour) % 24, Number(local.minute), Number(local.second))
+    guess = base - (asUtc - guess)
+  }
+  return new Date(guess).toISOString()
+}
+
+// Spent today comes from buddy_tasks.cost_usd. Unreadable spend returns NaN so the budget gate fails closed.
+async function spentToday(ownerId: string, timeZone: string): Promise<number> {
+  const start = startOfDayIso(timeZone)
+  const rows = await restGet<{ cost_usd: number | string }[]>(`buddy_tasks?owner_id=eq.${encodeURIComponent(ownerId)}&created_at=gte.${encodeURIComponent(start)}&select=cost_usd`)
+  if (!rows) return Number.NaN
+  return rows.reduce((sum, row) => sum + Number(row.cost_usd ?? 0), 0)
+}
+
+async function logEvent(ownerId: string, eventType: string, payload: Record<string, unknown>, costUsd = 0) {
+  await restInsert('buddy_task_events', { owner_id: ownerId, event_type: eventType, payload, cost_usd: costUsd })
+}
+
+async function logAction(ownerId: string, actionType: string, detail: Record<string, unknown>) {
+  await restInsert('buddy_actions', { owner_id: ownerId, action_type: actionType, detail_json: detail })
+}
+
+async function callTextProvider(provider: Provider, prompt: string) {
   if (provider === 'groq') {
     const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
@@ -36,14 +133,54 @@ async function callTextProvider(provider: Exclude<Provider, 'firecrawl'>, prompt
 serve(async (request) => {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
   try {
-    const userResponse = await fetch(`${Deno.env.get('SUPABASE_URL')}/auth/v1/user`, { headers: { apikey: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '', Authorization: request.headers.get('Authorization') ?? '' } })
+    const userResponse = await fetch(`${Deno.env.get('SUPABASE_URL')}/auth/v1/user`, { headers: { apikey: serviceKey(), Authorization: request.headers.get('Authorization') ?? '' } })
     const user = userResponse.ok ? await userResponse.json() : null
     const allowedEmail = Deno.env.get('BUDDY_ALLOWED_EMAIL')?.trim().toLowerCase()
-    if (!user?.email || !allowedEmail || user.email.toLowerCase() !== allowedEmail) return json({ error: 'Unauthorized' }, 401)
+    if (!user?.id || !user?.email || !allowedEmail || user.email.toLowerCase() !== allowedEmail) return json({ error: 'Unauthorized' }, 401)
+
+    // Policy gate 1: the kill switch. Missing or unreadable settings fail closed.
+    const settings = await loadSettings(user.id)
+    const killSwitch = checkKillSwitch(settings)
+    if (!killSwitch.allowed) {
+      await logEvent(user.id, 'policy_decision', { policy: 'checkKillSwitch', allowed: false, reason: killSwitch.reason })
+      return json({ error: killSwitch.message, paused: true, reason: killSwitch.reason }, 503)
+    }
+
     const { prompt, provider = 'groq' } = await request.json()
-    if (!prompt || typeof prompt !== 'string' || prompt.length > 12000) return json({ error: 'A prompt between 1 and 12,000 characters is required.' }, 400)
+    if (!prompt || typeof prompt !== 'string' || prompt.length > MAX_PROMPT_LENGTH) return json({ error: 'A prompt between 1 and 12,000 characters is required.' }, 400)
     if (provider !== 'groq' && provider !== 'google') return json({ error: 'Unknown provider.' }, 400)
-    return json(await callTextProvider(provider, prompt))
+
+    // Policy gate 2: the daily budget, before any model call.
+    const timezone = typeof settings?.timezone === 'string' && settings.timezone ? settings.timezone : 'Africa/Nairobi'
+    const spent = await spentToday(user.id, timezone)
+    const budget = enforceBudget({ spentUsd: spent, budgetUsd: Number(settings?.daily_budget_usd), estimatedUsd: ESTIMATED_CALL_USD })
+    if (!budget.allowed) {
+      await logEvent(user.id, 'policy_decision', { policy: 'enforceBudget', allowed: false, reason: budget.reason, spent_usd: Number.isFinite(spent) ? spent : null })
+      return json({ error: budget.reason ?? 'Daily model budget reached.', budget_exceeded: true }, 429)
+    }
+
+    // The Bud registry limits which providers this workspace may use.
+    const allowed = await allowedProviders(user.id)
+    if (!allowed.includes(provider)) {
+      return json({ error: allowed.length ? 'This provider is not allowed by the Bud registry.' : 'No provider is allowed by the Bud registry.' }, 403)
+    }
+
+    const chain: Provider[] = [provider, ...allowed.filter((item) => item !== provider)]
+    let lastError = 'Provider request failed.'
+    for (let index = 0; index < chain.length; index += 1) {
+      const current = chain[index]
+      try {
+        const result = await callTextProvider(current, prompt)
+        const fallbackFrom = index > 0 ? chain[0] : null
+        await logEvent(user.id, 'model_call', { requested_provider: provider, used_provider: current, model: result.model, fallback_from: fallbackFrom }, ESTIMATED_CALL_USD)
+        return json({ ...result, provider: current, fallback_from: fallbackFrom })
+      } catch (error) {
+        lastError = error instanceof Error ? error.message : 'Provider request failed.'
+        await logAction(user.id, 'provider_failure', { provider: current, error: lastError, fallback: chain[index + 1] ?? null })
+        await logEvent(user.id, 'model_error', { requested_provider: provider, provider: current, error: lastError })
+      }
+    }
+    return json({ error: lastError }, 502)
   } catch (error) {
     return json({ error: error instanceof Error ? error.message : 'Provider request failed.' }, 500)
   }

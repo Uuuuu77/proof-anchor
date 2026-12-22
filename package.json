@@ -9,7 +9,9 @@
     "build:dev": "next build",
     "lint": "eslint .",
     "preview": "next start",
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "seed:buds": "node scripts/seed-buds.mjs",
+    "sync:policy": "node scripts/sync-edge-policy.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",
