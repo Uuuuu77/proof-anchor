@@ -16,12 +16,16 @@ supabase functions deploy buddy-chat --project-ref fuanoafqqoqscokxiozb
 
 Do not pass `--no-verify-jwt`. `verify_jwt` must stay on.
 
+`supabase/config.toml` already sets `verify_jwt = true`.
+
 Probe with no login. It must return 401 or `{"error":"Unauthorized"}`, with no provider error:
 
 ```bash
 curl -s -i -X POST https://fuanoafqqoqscokxiozb.supabase.co/functions/v1/buddy-chat \
   -H 'Content-Type: application/json' -d '{"prompt":"hi"}'
 ```
+
+Until step 2 runs, a signed-in chat returns `503` with `paused: true`, because the gateway cannot read `buddy_settings` and fails closed.
 
 ## 2. Apply the migration
 
@@ -33,7 +37,7 @@ Or paste `supabase/migrations/20261222120000_buddy_v7_phase1_foundations.sql` in
 
 ## 3. Seed the Bud registry
 
-Needs `POSTGRES_URL` in your shell.
+Needs `POSTGRES_URL` or `POSTGRES_PRISMA_URL` in your shell. `--dry-run` needs no database.
 
 ```bash
 node scripts/seed-buds.mjs --dry-run
@@ -55,14 +59,14 @@ Deploy the merged branch on Vercel. Then open https://proof-anchor.vercel.app an
 Run the verification queries at the end of the migration file in the SQL editor.
 They must show RLS enabled on all `buddy_*` tables and the expected policies.
 
-Then check that `buddy_task_events` cannot be changed. As a signed-in user (not the service role):
+Then check that `buddy_task_events` cannot be changed. Ask Buddy a question first so the table has at least one row. Then run this as a signed-in user (not the service role):
 
 ```sql
-UPDATE public.buddy_task_events SET event_type = 'tampered' WHERE id = (SELECT id FROM public.buddy_task_events LIMIT 1);
-DELETE FROM public.buddy_task_events WHERE id = (SELECT id FROM public.buddy_task_events LIMIT 1);
+UPDATE public.buddy_task_events SET event_type = 'tampered';
+DELETE FROM public.buddy_task_events;
 ```
 
-Both must fail.
+Both must fail. `UPDATE` hits the append-only trigger. `DELETE` is refused because the update and delete rights are revoked.
 
 ## Done when
 
