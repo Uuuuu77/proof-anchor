@@ -1,0 +1,11 @@
+stages: [test]
+
+test:
+  image: node:22
+  script:
+    - npm ci
+    - npm test
+    - npm run build
+  cache:
+    paths:
+      - node_modules/

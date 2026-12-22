@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { Pool } from 'pg'
 import { requireBuddyUser } from '@/lib/server/auth'
-import { canWriteMetrics } from '@/lib/traceReview'
+import { decideEvalWrite } from '@/lib/evalMetrics'
 
 const pool = new Pool({ connectionString: process.env.POSTGRES_PRISMA_URL ?? process.env.POSTGRES_URL })
 
@@ -31,21 +31,20 @@ export async function POST(request: NextRequest) {
 
   const body = await request.json().catch(() => null)
   const traceEventId = typeof body?.traceEventId === 'string' ? body.traceEventId : ''
-  if (!traceEventId) return NextResponse.json({ error: 'traceEventId is required.' }, { status: 400 })
 
-  const { rows: eventRows } = await pool.query(
-    'select 1 from buddy_task_events where id = $1 and owner_id = $2',
-    [traceEventId, user.id],
-  )
-  if (!eventRows[0]) return NextResponse.json({ error: 'Trace not found.' }, { status: 404 })
+  const { rows: eventRows } = traceEventId
+    ? await pool.query('select 1 from buddy_task_events where id = $1 and owner_id = $2', [traceEventId, user.id])
+    : { rows: [] }
+  const traceExists = Boolean(eventRows[0])
 
-  const { rows: reviewRows } = await pool.query(
-    'select annotation from buddy_trace_reviews where trace_event_id = $1 and owner_id = $2',
-    [traceEventId, user.id],
-  )
+  const { rows: reviewRows } = traceEventId
+    ? await pool.query('select annotation from buddy_trace_reviews where trace_event_id = $1 and owner_id = $2', [traceEventId, user.id])
+    : { rows: [] }
   const annotation = reviewRows[0]?.annotation
-  if (!canWriteMetrics(annotation)) {
-    return NextResponse.json({ error: 'Trace must be annotated before eval metrics are written.' }, { status: 409 })
+
+  const decision = decideEvalWrite({ traceExists, annotation, traceEventId })
+  if (decision.status !== 201) {
+    return NextResponse.json({ error: decision.error }, { status: decision.status })
   }
 
   const metrics = body?.metrics && typeof body.metrics === 'object' ? body.metrics : {}

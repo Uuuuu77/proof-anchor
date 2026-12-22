@@ -43,9 +43,19 @@ async function askForFix(failureOutput) {
   try { return JSON.parse(match[0]) } catch { return [] }
 }
 
+const TEST_PATH = /(^|\/)(test|tests|__tests__)(\/|$)|\.(test|spec)\.[a-z]+$/i
+
+function isTestFile(path) {
+  return TEST_PATH.test(path)
+}
+
 function applyEdits(edits) {
   for (const edit of edits) {
     if (typeof edit?.path !== 'string' || typeof edit?.old !== 'string' || typeof edit?.new !== 'string') continue
+    if (isTestFile(edit.path)) {
+      console.log(`Skipping test file edit: ${edit.path}`)
+      continue
+    }
     if (!fs.existsSync(edit.path)) continue
     const content = fs.readFileSync(edit.path, 'utf8')
     if (!content.includes(edit.old)) continue
