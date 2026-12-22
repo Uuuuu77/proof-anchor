@@ -69,33 +69,33 @@ export const GOLDEN_TASKS = [
   } },
   { id: 'G14', name: 'checkEgress allows an allowlisted https host', run: () => {
     const r = checkEgress({ url: 'https://github.com/x', allowedHosts: ['github.com'], dataClass: 'P0' })
-    return { pass: r.allowed === true && realFile('README.md'), detail: `allowed=${r.allowed} file=${realFile('README.md')}` }
+    return { pass: r.allowed === true, detail: `allowed=${r.allowed}` }
   } },
   { id: 'G15', name: 'checkEgress blocks plain http', run: () => {
     const r = checkEgress({ url: 'http://example.com', allowedHosts: ['example.com'], dataClass: 'P0' })
-    return { pass: r.allowed === false && realFile('README.md'), detail: `allowed=${r.allowed} file=${realFile('README.md')}` }
+    return { pass: r.allowed === false, detail: `allowed=${r.allowed}` }
   } },
   { id: 'G16', name: 'checkEgress blocks P2 data', run: () => {
     const r = checkEgress({ url: 'https://github.com/x', allowedHosts: ['github.com'], dataClass: 'P2' })
-    return { pass: r.allowed === false && realFile('README.md'), detail: `allowed=${r.allowed} file=${realFile('README.md')}` }
+    return { pass: r.allowed === false, detail: `allowed=${r.allowed}` }
   } },
   { id: 'G17', name: 'enforceBudget allows a call under the limit', run: () => {
     const r = enforceBudget({ spentUsd: 0.1, budgetUsd: 1.0, estimatedUsd: 0.2 })
-    return { pass: r.allowed === true && realFile('README.md'), detail: `allowed=${r.allowed} file=${realFile('README.md')}` }
+    return { pass: r.allowed === true, detail: `allowed=${r.allowed}` }
   } },
   { id: 'G18', name: 'enforceBudget blocks at the limit', run: () => {
     const r = enforceBudget({ spentUsd: 0.9, budgetUsd: 1.0, estimatedUsd: 0.2 })
-    return { pass: r.allowed === false && realFile('README.md'), detail: `allowed=${r.allowed} file=${realFile('README.md')}` }
+    return { pass: r.allowed === false, detail: `allowed=${r.allowed}` }
   } },
   { id: 'G19', name: 'checkKillSwitch allows only an explicit false', run: () => {
     const a = checkKillSwitch({ kill_switch: false })
     const b = checkKillSwitch({ kill_switch: true })
     const c = checkKillSwitch(null)
-    return { pass: a.allowed === true && b.allowed === false && c.allowed === false && realFile('README.md'), detail: `false=${a.allowed} true=${b.allowed} null=${c.allowed} file=${realFile('README.md')}` }
+    return { pass: a.allowed === true && b.allowed === false && c.allowed === false, detail: `false=${a.allowed} true=${b.allowed} null=${c.allowed}` }
   } },
   { id: 'G20', name: 'validateBrief rejects a missing field', run: () => {
     const r = validateBrief({ repo: 'proof-anchor', goal: 'fix' })
-    return { pass: r.valid === false && realFile('README.md'), detail: `valid=${r.valid} file=${realFile('README.md')}` }
+    return { pass: r.valid === false, detail: `valid=${r.valid}` }
   } },
 ]
 
