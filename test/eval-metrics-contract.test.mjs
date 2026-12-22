@@ -18,5 +18,6 @@ test('evals route requires an allowlisted user and a prior annotation', () => {
   assert.match(route, /if \(!user\) return NextResponse\.json\(\{ error: 'Unauthorized' \}, \{ status: 401 \}\)/)
   assert.match(route, /canWriteMetrics\(annotation\)/)
   assert.match(route, /Trace must be annotated before eval metrics are written\./)
+  assert.match(route, /status: 409/)
   assert.match(route, /traceEventId is required\./)
 })
