@@ -22,7 +22,14 @@ test('every Buddy data table has membership plus owner RLS enforcement', () => {
   assert.match(migration, /FOREACH table_name IN ARRAY ARRAY\['buddy_projects','buddy_instructions','buddy_memories','buddy_conversations','buddy_messages','buddy_actions'\]/)
   assert.match(migration, /ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY/)
   assert.match(migration, /is_buddy_workspace_member\(\) AND owner_id = auth\.uid\(\)/)
-  assert.match(migration, /is_buddy_workspace_member\(\) AND user_id = auth\.uid\(\)/)
+})
+
+test('the workspace members table is locked to the security definer helper', () => {
+  // The members table holds the allowlist itself, so the app role gets no policy and no grants.
+  // Only public.is_buddy_workspace_member() (security definer) reads it, keyed by auth.uid().
+  assert.match(migration, /ALTER TABLE public\.buddy_workspace_members ENABLE ROW LEVEL SECURITY/)
+  assert.match(migration, /REVOKE ALL ON public\.buddy_workspace_members FROM anon, authenticated/)
+  assert.match(migration, /SELECT EXISTS \(SELECT 1 FROM public\.buddy_workspace_members WHERE user_id = auth\.uid\(\)\)/)
 })
 
 test('the edge model gateway validates a real allowed session before provider calls', () => {
