@@ -30,7 +30,7 @@ In an incognito window, visit the deployed URL and confirm that the sign-in scre
 
 ## BUDDY v7 Phase 1 foundations (prepared, not yet applied)
 
-These changes stay offline until the baseline checks pass. To apply them:
+These changes stay offline until the baseline checks pass. Follow [docs/phase1-live-checklist.md](docs/phase1-live-checklist.md) for the live steps. In short:
 
 1. Apply the migration: `supabase db push` (or paste `supabase/migrations/20261222120000_buddy_v7_phase1_foundations.sql` in the SQL editor). It adds `buddy_settings`, `buddy_buds`, `buddy_repos`, `buddy_tasks`, append-only `buddy_task_events`, `buddy_artifacts`, `buddy_comments`, `buddy_approvals`, `buddy_trust`, `buddy_signals`, and provenance columns on `buddy_memories`. Each workspace member gets one `buddy_settings` row.
 2. Seed the Bud registry: `npm run seed:buds` (needs `POSTGRES_URL`). Check the files first with `node scripts/seed-buds.mjs --dry-run`.
