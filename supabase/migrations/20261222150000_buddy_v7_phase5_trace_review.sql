@@ -10,7 +10,6 @@ CREATE TABLE IF NOT EXISTS public.buddy_trace_reviews (
   annotation TEXT NOT NULL DEFAULT '',
   annotated_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (owner_id, trace_event_id)
 );
 
@@ -26,13 +25,6 @@ CREATE INDEX IF NOT EXISTS buddy_trace_reviews_owner_idx
 CREATE INDEX IF NOT EXISTS buddy_trace_reviews_event_idx
   ON public.buddy_trace_reviews(trace_event_id);
 
-DO $$
-BEGIN
-  DROP TRIGGER IF EXISTS update_buddy_trace_reviews_updated_at ON public.buddy_trace_reviews;
-  CREATE TRIGGER update_buddy_trace_reviews_updated_at
-    BEFORE UPDATE ON public.buddy_trace_reviews
-    FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
-END $$;
 
 -- Verification queries:
 -- SELECT count(*) FROM public.buddy_trace_reviews;

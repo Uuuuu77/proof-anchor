@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
   const user = await requireBuddyUser(request)
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const limit = Math.min(Number(new URL(request.url).searchParams.get('limit') ?? '30'), 100)
+  const limit = Math.min(Number(new URL(request.url).searchParams.get('limit') ?? '30') || 30, 100)
   const { rows } = await pool.query<TraceRow>(
     `select e.id, e.event_type, e.payload, e.task_id, e.created_at,
             r.id as review_id, r.annotation, r.annotated_at
@@ -64,7 +64,7 @@ export async function POST(request: NextRequest) {
     `insert into buddy_trace_reviews (owner_id, trace_event_id, annotation, annotated_at)
      values ($1, $2, $3, now())
      on conflict (owner_id, trace_event_id)
-     do update set annotation = excluded.annotation, annotated_at = now(), updated_at = now()
+     do update set annotation = excluded.annotation, annotated_at = now()
      returning id, trace_event_id, annotation, annotated_at`,
     [user.id, traceEventId, annotation],
   )
