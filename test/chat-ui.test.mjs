@@ -27,9 +27,14 @@ test('a budget 429 shows the server message without an "Unable to reach" prefix'
   assert.equal(chatErrorMessage(429, { error: message, budget_exceeded: true }), message)
 })
 
-test('a budget 429 with an empty body still shows a clear budget message', () => {
-  for (const body of [null, {}, { budget_exceeded: true }]) {
-    assert.match(chatErrorMessage(429, body), /budget/i)
+test('a budget 429 without a server message uses the budget fallback', () => {
+  const shown = chatErrorMessage(429, { budget_exceeded: true })
+  assert.match(shown, /budget/i)
+})
+
+test('a hosting 429 without the budget flag does not show the budget text', () => {
+  for (const body of [null, {}, { error: 'Too Many Requests' }]) {
+    assert.doesNotMatch(chatErrorMessage(429, body), /budget/i)
   }
 })
 
