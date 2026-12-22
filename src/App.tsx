@@ -56,7 +56,6 @@ function App() {
   const [tracesLoading, setTracesLoading] = useState(false)
   const [evalBusyId, setEvalBusyId] = useState<string | null>(null)
   const [evalWritten, setEvalWritten] = useState<Record<string, boolean>>({})
-  const [evalReportIds, setEvalReportIds] = useState<Record<string, boolean>>({})
   const [repositories, setRepositories] = useState<{ repo: string; connected: boolean; detail: string; updatedAt?: string; url?: string }[]>([])
   const [killSwitch, setKillSwitch] = useState<boolean | null>(null)
   const [settingsBusy, setSettingsBusy] = useState(false)
@@ -119,7 +118,6 @@ function App() {
       const rows = await response.json()
       const next: Record<string, boolean> = {}
       rows.forEach((row: { traceEventId: string }) => { next[row.traceEventId] = true })
-      setEvalReportIds(next)
       setEvalWritten((current) => ({ ...next, ...current }))
     }
   }
