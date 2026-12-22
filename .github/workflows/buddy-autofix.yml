@@ -1,0 +1,36 @@
+name: buddy-autofix
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+
+jobs:
+  autofix:
+    if: ${{ github.event.workflow_run.conclusion == 'failure' && startsWith(github.event.workflow_run.head_branch, 'buddy/') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_branch }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Gate on risk tier (T0/T1 only)
+        run: |
+          git fetch origin ${{ github.event.workflow_run.head_branch }}
+          CHANGED=$(git diff --name-only origin/main...HEAD)
+          echo "CHANGED_FILES=$CHANGED" >> $GITHUB_ENV
+          node scripts/risk-tier-check.mjs $CHANGED
+      - name: Auto-fix (max 2 attempts)
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: node scripts/ci-autofix.mjs
+      - name: Push fix if tests pass
+        run: |
+          git config user.name "buddy-autofix"
+          git config user.email "buddy-autofix@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || git commit -m "chore: auto-fix failing tests (max 2 attempts)"
+          git push
