@@ -3,7 +3,11 @@
 Run these steps after PR #25 is merged. The baseline is BLOCKED until step 1 passes.
 Paste the output of each step into the PR or the chat.
 
+State on 2026-12-22: steps 2 and 3 are applied, and step 4 is deployed with a complete Vercel env. Step 1 is open. Steps 5 and 6 are open.
+
 ## 1. Redeploy `buddy-chat` (baseline check 2)
+
+**Open.** The live function is version 4 with `verify_jwt: false`. A no-login probe returns `500 {"error":"Invalid API Key"}`.
 
 Set the Edge secrets for `buddy-chat` in the Supabase dashboard:
 `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `BUDDY_ALLOWED_EMAIL`, `GROQ_API_KEY`, `GOOGLE_AI_API_KEY`.
@@ -29,6 +33,8 @@ Until step 2 runs, a signed-in chat returns `503` with `paused: true`, because t
 
 ## 2. Apply the migration
 
+**Applied on 2026-12-22.** Migration `buddy_v7_phase1_foundations`, version `20261222142815`. The verification queries ran and passed: RLS on all 18 `buddy_*` tables, the expected policies, the `buddy_memories` provenance columns, the append-only trigger, and revoked update/delete on `buddy_task_events`.
+
 ```bash
 supabase db push --project-ref fuanoafqqoqscokxiozb
 ```
@@ -36,6 +42,8 @@ supabase db push --project-ref fuanoafqqoqscokxiozb
 Or paste `supabase/migrations/20261222120000_buddy_v7_phase1_foundations.sql` in the SQL editor.
 
 ## 3. Seed the Bud registry
+
+**Applied on 2026-12-22.** The `coding` Bud row exists with runner `github-actions`, memory namespace `bud:coding`, data classes P0 and P1, 6 tools, and `enabled = true`. Its workspace member and settings row exist.
 
 Needs `POSTGRES_URL` or `POSTGRES_PRISMA_URL` in your shell. `--dry-run` needs no database.
 
@@ -45,6 +53,8 @@ npm run seed:buds
 ```
 
 ## 4. Deploy the app
+
+**Done.** Vercel production is READY at `main` `8b9b1cbd`. The env keys are complete: `BUDDY_ALLOWED_EMAIL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_PUBLISHABLE_KEY` (or `SUPABASE_ANON_KEY`), and `POSTGRES_URL`/`POSTGRES_PRISMA_URL`.
 
 Deploy the merged branch on Vercel. Then open https://proof-anchor.vercel.app and sign in.
 

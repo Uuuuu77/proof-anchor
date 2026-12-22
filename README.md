@@ -28,15 +28,15 @@ Buddy is John's private, Supabase-authenticated operating workspace for grounded
 
 In an incognito window, visit the deployed URL and confirm that the sign-in screen is the only visible page. Sign in with the allowlisted Google or GitHub account, ask Buddy a question, and confirm it responds. Then sign out and reload the URL: the sign-in screen must appear again. A provider cannot work until its Client ID, Client Secret, and callback URL have been configured in the Supabase dashboard.
 
-## BUDDY v7 Phase 1 foundations (prepared, not yet applied)
+## BUDDY v7 Phase 1 foundations (migration and seed applied)
 
-These changes stay offline until the baseline checks pass. Follow [docs/phase1-live-checklist.md](docs/phase1-live-checklist.md) for the live steps. In short:
+The migration and the Bud seed are applied to Supabase project `fuanoafqqoqscokxiozb`. The app is deployed on Vercel with all env keys set. The gateway deploy is the remaining step. Follow [docs/phase1-live-checklist.md](docs/phase1-live-checklist.md) for the live steps. In short:
 
-1. Apply the migration: `supabase db push` (or paste `supabase/migrations/20261222120000_buddy_v7_phase1_foundations.sql` in the SQL editor). It adds `buddy_settings`, `buddy_buds`, `buddy_repos`, `buddy_tasks`, append-only `buddy_task_events`, `buddy_artifacts`, `buddy_comments`, `buddy_approvals`, `buddy_trust`, `buddy_signals`, and provenance columns on `buddy_memories`. Each workspace member gets one `buddy_settings` row.
-2. Seed the Bud registry: `npm run seed:buds` (needs `POSTGRES_URL`). Check the files first with `node scripts/seed-buds.mjs --dry-run`.
-3. Deploy the gateway: `supabase functions deploy buddy-chat` (keep `verify_jwt` on). The function imports its own copy of the policy engine from `supabase/functions/buddy-chat/policy/`. After editing `src/lib/policy/`, run `npm run sync:policy` to refresh that copy.
-4. Deploy the app. The Settings panel shows one control: the kill switch. While it is on, `buddy-chat` returns `503` with `paused: true`.
-5. Run the verification queries at the end of the migration file and paste the output.
+1. **Applied.** Migration `buddy_v7_phase1_foundations` (version `20261222142815`) adds `buddy_settings`, `buddy_buds`, `buddy_repos`, `buddy_tasks`, append-only `buddy_task_events`, `buddy_artifacts`, `buddy_comments`, `buddy_approvals`, `buddy_trust`, `buddy_signals`, and provenance columns on `buddy_memories`. Each workspace member gets one `buddy_settings` row. A fresh project still runs `supabase db push` (or pastes `supabase/migrations/20261222120000_buddy_v7_phase1_foundations.sql` in the SQL editor).
+2. **Applied.** The `coding` Bud row exists in `buddy_buds` with its 6 tools and settings row. A fresh project runs `npm run seed:buds` (needs `POSTGRES_URL`); check the files first with `node scripts/seed-buds.mjs --dry-run`.
+3. **Open.** Deploy the gateway: `supabase functions deploy buddy-chat` (keep `verify_jwt` on). The live function is still version 4 with `verify_jwt: false`, so this step comes first. The function imports its own copy of the policy engine from `supabase/functions/buddy-chat/policy/`. After editing `src/lib/policy/`, run `npm run sync:policy` to refresh that copy.
+4. **Applied.** Vercel production is READY at `main` `8b9b1cbd` with every env key the app reads. The Settings panel shows one control: the kill switch. While it is on, `buddy-chat` returns `503` with `paused: true`.
+5. **Verified.** The verification queries at the end of the migration file were run: RLS is on for all 18 `buddy_*` tables, the expected policies exist, `buddy_task_events` is append-only, and `buddy_trust` is read-only for the app role. The signed-in RLS and append-only check is still open.
 
 ## Local development
 
