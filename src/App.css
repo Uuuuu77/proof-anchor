@@ -27,3 +27,14 @@ button, textarea { font: inherit; } button:focus-visible, textarea:focus-visible
 .kill-switch-row button.toggle:hover { border-color: var(--green); }
 .kill-switch-row button.toggle.toggle-on { border-color: var(--orange); color: var(--orange); }
 .kill-switch-row button.toggle:disabled { opacity: .5; cursor: wait; }
+
+.trace-list { display: grid; gap: 12px; max-width: 760px; }
+.trace-row { display: grid; gap: 8px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.trace-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.trace-meta b { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--green); }
+.trace-meta small { color: var(--faint); font-size: 9px; }
+.trace-summary { color: var(--muted); font-size: 11px; flex: 1 1 100%; }
+.trace-reviewed { margin-left: auto; color: var(--green); font-size: 9px; font-style: normal; font-weight: 700; }
+.trace-row textarea { width: 100%; min-height: 64px; padding: 10px; border: 1px solid var(--line); border-radius: 9px; color: var(--text); background: var(--surface-2); font-size: 12px; resize: vertical; }
+.trace-row .surface-action { width: auto; margin-top: 0; padding: 8px 14px; cursor: pointer; color: var(--text); }
+.trace-row .surface-action:disabled { cursor: not-allowed; color: var(--faint); }
