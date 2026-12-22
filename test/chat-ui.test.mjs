@@ -7,15 +7,18 @@ const app = fs.readFileSync('src/App.tsx', 'utf8')
 
 test('a paused 503 shows the server message without an "Unable to reach" prefix', () => {
   const message = 'Buddy is paused. Turn off the kill switch in settings to resume.'
-  const shown = chatErrorMessage(503, { error: message, paused: true })
-  assert.equal(shown, message)
+  assert.equal(chatErrorMessage(503, { error: message, paused: true }), message)
 })
 
-test('a paused 503 with an empty body still shows a clear paused message', () => {
-  for (const body of [null, {}, { paused: true }]) {
-    const shown = chatErrorMessage(503, body)
-    assert.match(shown, /paused/i)
-    assert.match(shown, /kill switch/i)
+test('a paused 503 without a server message uses the paused fallback', () => {
+  const shown = chatErrorMessage(503, { paused: true })
+  assert.match(shown, /paused/i)
+  assert.match(shown, /kill switch/i)
+})
+
+test('a hosting 503 without the paused flag does not show the paused text', () => {
+  for (const body of [null, {}, { error: 'Service Unavailable' }]) {
+    assert.doesNotMatch(chatErrorMessage(503, body), /paused|kill switch/i)
   }
 })
 
