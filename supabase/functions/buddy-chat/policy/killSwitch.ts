@@ -9,7 +9,7 @@ export type KillSwitchDecision = {
   message: string
 }
 
-export const KILL_SWITCH_PAUSED_MESSAGE = 'Buddy is paused. Turn off the kill switch in settings to resume.'
+const KILL_SWITCH_PAUSED_MESSAGE = 'Buddy is paused. Turn off the kill switch in settings to resume.'
 
 // One flag stops every Bud. Missing settings fail closed.
 export function checkKillSwitch(settings: KillSwitchSettings): KillSwitchDecision {

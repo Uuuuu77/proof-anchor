@@ -4,7 +4,7 @@ import { checkEgress, checkKillSwitch, classifyRisk, denyPaths, enforceBudget, v
 import { parseBudFile, validateBud, loadBuds, REQUIRED_FIELDS } from '../scripts/seed-buds.mjs'
 import fs from 'node:fs'
 
-// 30-case table test: changed file list -> risk tier.
+// Table test: changed file list -> risk tier.
 const riskCases = [
   { name: 'empty list cannot prove T0', files: [], tier: 'T1' },
   { name: 'README', files: ['README.md'], tier: 'T0' },

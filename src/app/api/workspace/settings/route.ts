@@ -39,8 +39,10 @@ export async function PUT(request: NextRequest) {
   const body = await request.json()
   if (typeof body.killSwitch !== 'boolean') return NextResponse.json({ error: 'killSwitch must be true or false.' }, { status: 400 })
 
-  await pool.query('insert into buddy_settings (owner_id) values ($1) on conflict (owner_id) do nothing', [user.id])
-  const { rows } = await pool.query<SettingsRow>('update buddy_settings set kill_switch = $2, updated_at = now() where owner_id = $1 returning kill_switch, daily_budget_usd, timezone, updated_at', [user.id, body.killSwitch])
+  const { rows } = await pool.query<SettingsRow>(
+    'insert into buddy_settings (owner_id, kill_switch) values ($1, $2) on conflict (owner_id) do update set kill_switch = excluded.kill_switch, updated_at = now() returning kill_switch, daily_budget_usd, timezone, updated_at',
+    [user.id, body.killSwitch],
+  )
   if (!rows[0]) return NextResponse.json({ error: 'Settings could not be saved.' }, { status: 500 })
 
   await pool.query('insert into buddy_task_events (owner_id, event_type, payload) values ($1, $2, $3::jsonb)', [

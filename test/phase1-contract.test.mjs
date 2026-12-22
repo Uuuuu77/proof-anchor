@@ -45,7 +45,6 @@ test('memories gain provenance columns with a source check', () => {
 
 test('the gateway calls checkKillSwitch and enforceBudget before any model call', () => {
   assert.match(edge, /import \{ checkKillSwitch, enforceBudget \} from '\.\/policy\/index\.ts'/)
-  assert.doesNotMatch(edge, /from '\.\.\//, 'the gateway must not import files outside its own folder')
   const killAt = edge.indexOf('checkKillSwitch(settings)')
   const budgetAt = edge.indexOf('enforceBudget({')
   const callAt = edge.indexOf('await callTextProvider(')
@@ -72,6 +71,7 @@ test('the gateway policy copy matches src/lib/policy exactly', () => {
 })
 
 test('the gateway imports only its own files and https modules', () => {
+  assert.ok([...edge.matchAll(/from '([^']+)'/g)].length >= 2, 'expected at least two imports')
   for (const spec of edge.matchAll(/from '([^']+)'/g)) {
     assert.ok(spec[1].startsWith('./') || spec[1].startsWith('https://'), `unsafe import: ${spec[1]}`)
   }

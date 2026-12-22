@@ -20,11 +20,6 @@ function isPrivateIpv4(host: string): boolean {
   return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168)
 }
 
-function isPrivateIpv6(host: string): boolean {
-  const value = host.replace(/^\[|\]$/g, '').toLowerCase()
-  return value === '::1' || value === '::' || value.startsWith('fc') || value.startsWith('fd') || value.startsWith('fe80:') || value.includes('::ffff:127.') || value.includes('::ffff:10.') || value.includes('::ffff:192.168.')
-}
-
 // Deterministic egress gate. P2 data never leaves the machine, only https is
 // allowed, private and metadata addresses are blocked, and the host must be on
 // the allowlist. An empty allowlist denies everything.
@@ -46,7 +41,8 @@ export function checkEgress({ url, allowedHosts = [], dataClass = 'P0' }: Egress
   const host = parsed.hostname.toLowerCase()
   if (!host) return { allowed: false, reason: 'Host is missing.' }
   if (BLOCKED_HOSTNAMES.has(host) || host.endsWith('.local') || host.endsWith('.internal')) return { allowed: false, reason: 'Local and internal hosts are blocked.' }
-  if (isPrivateIpv4(host) || isPrivateIpv6(host) || host.startsWith('[')) return { allowed: false, reason: 'Private and metadata addresses are blocked.' }
+  // IPv6 literals arrive bracketed (for example `[::1]`). The allowlist holds host names only, so block them all.
+  if (host.startsWith('[') || isPrivateIpv4(host)) return { allowed: false, reason: 'Private and metadata addresses are blocked.' }
 
   const hosts = allowedHosts.map((item) => String(item).trim().toLowerCase()).filter(Boolean)
   if (hosts.length === 0) return { allowed: false, reason: 'No egress hosts are allowed.' }
