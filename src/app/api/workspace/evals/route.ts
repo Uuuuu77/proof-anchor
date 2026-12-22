@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { Pool } from 'pg'
 import { requireBuddyUser } from '@/lib/server/auth'
-import { decideEvalWrite } from '@/lib/evalMetrics'
+import { runEvalPost } from '@/lib/evalMetrics'
 
 const pool = new Pool({ connectionString: process.env.POSTGRES_PRISMA_URL ?? process.env.POSTGRES_URL })
 
@@ -42,20 +42,25 @@ export async function POST(request: NextRequest) {
     : { rows: [] }
   const annotation = reviewRows[0]?.annotation
 
-  const decision = decideEvalWrite({ traceExists, annotation, traceEventId })
-  if (decision.status !== 201) {
-    return NextResponse.json({ error: decision.error }, { status: decision.status })
-  }
-
   const metrics = body?.metrics && typeof body.metrics === 'object' ? body.metrics : {}
-  const { rows } = await pool.query(
-    `insert into buddy_eval_reports (owner_id, trace_event_id, metrics)
-     values ($1, $2, $3::jsonb)
-     on conflict (owner_id, trace_event_id)
-     do update set metrics = excluded.metrics
-     returning id, trace_event_id, metrics, created_at`,
-    [user.id, traceEventId, JSON.stringify(metrics)],
-  )
-  if (!rows[0]) return NextResponse.json({ error: 'Eval report could not be written.' }, { status: 500 })
-  return NextResponse.json(rows[0], { status: 201 })
+
+  const result = await runEvalPost({
+    traceEventId,
+    traceExists,
+    annotation,
+    metrics,
+    persist: async (m) => {
+      const { rows } = await pool.query(
+        `insert into buddy_eval_reports (owner_id, trace_event_id, metrics)
+         values ($1, $2, $3::jsonb)
+         on conflict (owner_id, trace_event_id)
+         do update set metrics = excluded.metrics
+         returning id, trace_event_id, metrics, created_at`,
+        [user.id, traceEventId, JSON.stringify(m)],
+      )
+      return rows[0] ?? null
+    },
+  })
+
+  return NextResponse.json(result.body, { status: result.status })
 }

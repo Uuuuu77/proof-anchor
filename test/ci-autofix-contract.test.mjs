@@ -19,3 +19,9 @@ test('auto-fix never edits test files', () => {
   assert.match(autofixScript, /isTestFile/)
   assert.match(autofixScript, /Skipping test file edit/)
 })
+
+test('auto-fix only edits files under src/', () => {
+  assert.match(autofixScript, /isAllowedPath/)
+  assert.match(autofixScript, /path\.startsWith\('src\/'\)/)
+  assert.match(autofixScript, /Skipping edit outside src\//)
+})

@@ -17,7 +17,7 @@ test('migration creates buddy_eval_reports with the annotation guard', () => {
 test('evals route requires an allowlisted user and a prior annotation', () => {
   assert.match(route, /requireBuddyUser\(request\)/)
   assert.match(route, /if \(!user\) return NextResponse\.json\(\{ error: 'Unauthorized' \}, \{ status: 401 \}\)/)
-  assert.match(route, /decideEvalWrite\(\{ traceExists, annotation, traceEventId \}\)/)
+  assert.match(route, /runEvalPost\(\{\n    traceEventId,/)
   assert.match(logic, /Trace must be annotated before eval metrics are written\./)
   assert.match(logic, /traceEventId is required\./)
 })

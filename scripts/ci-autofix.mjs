@@ -22,6 +22,7 @@ async function askForFix(failureOutput) {
   const prompt = [
     'You are fixing a failing test suite in a small Next.js/Node project.',
     'Return ONLY a JSON array of edits: [{"path":"...","old":"exact text to replace","new":"replacement text"}].',
+    'Edit only files under src/. Never edit tests or files outside src/.',
     'Make the smallest change that makes the tests pass. Do not change tests to make them pass.',
     '',
     'Changed files in this PR are T0/T1 only. Repository files:',
@@ -49,9 +50,17 @@ function isTestFile(path) {
   return TEST_PATH.test(path)
 }
 
+function isAllowedPath(path) {
+  return typeof path === 'string' && path.startsWith('src/') && !path.includes('..')
+}
+
 function applyEdits(edits) {
   for (const edit of edits) {
     if (typeof edit?.path !== 'string' || typeof edit?.old !== 'string' || typeof edit?.new !== 'string') continue
+    if (!isAllowedPath(edit.path)) {
+      console.log(`Skipping edit outside src/: ${edit.path}`)
+      continue
+    }
     if (isTestFile(edit.path)) {
       console.log(`Skipping test file edit: ${edit.path}`)
       continue
