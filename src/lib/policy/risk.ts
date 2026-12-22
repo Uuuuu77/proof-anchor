@@ -105,11 +105,7 @@ export const RISK_RULES: RiskRule[] = [
 
 const TIER_RANK: Record<RiskTier, number> = { T0: 0, T1: 1, T2: 2, T3: 3 }
 
-export function tierRank(tier: RiskTier): number {
-  return TIER_RANK[tier]
-}
-
-export function maxTier(a: RiskTier, b: RiskTier): RiskTier {
+function maxTier(a: RiskTier, b: RiskTier): RiskTier {
   return TIER_RANK[a] >= TIER_RANK[b] ? a : b
 }
 

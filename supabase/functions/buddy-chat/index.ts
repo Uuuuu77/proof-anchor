@@ -1,5 +1,5 @@
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts'
-import { checkKillSwitch, enforceBudget } from '../../../src/lib/policy/index.ts'
+import { checkKillSwitch, enforceBudget } from './policy/index.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',

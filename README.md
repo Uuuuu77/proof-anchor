@@ -34,7 +34,7 @@ These changes stay offline until the baseline checks pass. To apply them:
 
 1. Apply the migration: `supabase db push` (or paste `supabase/migrations/20261222120000_buddy_v7_phase1_foundations.sql` in the SQL editor). It adds `buddy_settings`, `buddy_buds`, `buddy_repos`, `buddy_tasks`, append-only `buddy_task_events`, `buddy_artifacts`, `buddy_comments`, `buddy_approvals`, `buddy_trust`, `buddy_signals`, and provenance columns on `buddy_memories`. Each workspace member gets one `buddy_settings` row.
 2. Seed the Bud registry: `npm run seed:buds` (needs `POSTGRES_URL`). Check the files first with `node scripts/seed-buds.mjs --dry-run`.
-3. Deploy the gateway: `supabase functions deploy buddy-chat` (keep `verify_jwt` on). The function imports `src/lib/policy/index.ts` through a relative path, so confirm the deploy bundles it.
+3. Deploy the gateway: `supabase functions deploy buddy-chat` (keep `verify_jwt` on). The function imports its own copy of the policy engine from `supabase/functions/buddy-chat/policy/`. After editing `src/lib/policy/`, run `npm run sync:policy` to refresh that copy.
 4. Deploy the app. The Settings panel shows one control: the kill switch. While it is on, `buddy-chat` returns `503` with `paused: true`.
 5. Run the verification queries at the end of the migration file and paste the output.
 

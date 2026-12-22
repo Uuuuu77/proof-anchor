@@ -44,7 +44,8 @@ test('memories gain provenance columns with a source check', () => {
 })
 
 test('the gateway calls checkKillSwitch and enforceBudget before any model call', () => {
-  assert.match(edge, /import \{ checkKillSwitch, enforceBudget \} from '\.\.\/\.\.\/\.\.\/src\/lib\/policy\/index\.ts'/)
+  assert.match(edge, /import \{ checkKillSwitch, enforceBudget \} from '\.\/policy\/index\.ts'/)
+  assert.doesNotMatch(edge, /from '\.\.\//, 'the gateway must not import files outside its own folder')
   const killAt = edge.indexOf('checkKillSwitch(settings)')
   const budgetAt = edge.indexOf('enforceBudget({')
   const callAt = edge.indexOf('await callTextProvider(')
@@ -55,6 +56,25 @@ test('the gateway calls checkKillSwitch and enforceBudget before any model call'
   assert.match(edge, /budget_exceeded: true/)
   assert.match(edge, /buddy_buds\?owner_id=eq\./, 'gateway must read the Bud registry')
   assert.match(edge, /buddy_settings\?owner_id=eq\./, 'gateway must read settings')
+})
+
+test('the gateway policy copy matches src/lib/policy exactly', () => {
+  const source = fs.readdirSync('src/lib/policy').filter((name) => name.endsWith('.ts')).sort()
+  const copy = fs.readdirSync('supabase/functions/buddy-chat/policy').filter((name) => name.endsWith('.ts')).sort()
+  assert.deepEqual(copy, source)
+  for (const name of source) {
+    assert.equal(
+      fs.readFileSync(`supabase/functions/buddy-chat/policy/${name}`, 'utf8'),
+      fs.readFileSync(`src/lib/policy/${name}`, 'utf8'),
+      `${name} drifted. Run npm run sync:policy.`,
+    )
+  }
+})
+
+test('the gateway imports only its own files and https modules', () => {
+  for (const spec of edge.matchAll(/from '([^']+)'/g)) {
+    assert.ok(spec[1].startsWith('./') || spec[1].startsWith('https://'), `unsafe import: ${spec[1]}`)
+  }
 })
 
 test('the gateway keeps the session and allowlist checks first', () => {

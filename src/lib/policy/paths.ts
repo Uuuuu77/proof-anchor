@@ -3,8 +3,6 @@ import { isProtectedPath } from './risk.ts'
 
 export type ActionClass = 'read_repo' | 'comment' | 'open_draft_pr' | 'push_branch' | 'merge' | 'send_message' | 'spend_money'
 
-export const ACTION_CLASSES: ActionClass[] = ['read_repo', 'comment', 'open_draft_pr', 'push_branch', 'merge', 'send_message', 'spend_money']
-
 export type PermissionProfile = {
   read?: string[]
   write?: string[]
@@ -56,7 +54,8 @@ export function denyPaths(paths: string[], profile: PermissionProfile, options: 
       denied.push({ path, reason: 'denied by permission profile' })
       continue
     }
-    if (extraProtected.some((glob) => matchesGlob(path, glob)) || (isProtectedPath(path) && (!readOnly || options.action === undefined))) {
+    // T3 paths are never writable by a Bud, whatever the profile says. Reads still need the read allowlist.
+    if (extraProtected.some((glob) => matchesGlob(path, glob)) || (!readOnly && isProtectedPath(path))) {
       denied.push({ path, reason: 'protected path (T3)' })
       continue
     }
