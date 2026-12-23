@@ -32,6 +32,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         if (!active) return;
         setSession(s);
         setLoading(false);
+      }).catch(() => {
+        if (active) setLoading(false);
       });
     }).catch(() => {
       if (active) setLoading(false);
