@@ -81,13 +81,24 @@ had no importer and a missing package, so it was deleted too.
 | Vercel preview loads | Vercel preview is Ready. `/` returns HTTP 200 (615,848 bytes) and `/sign-in` returns HTTP 200 (616,233 bytes). Re-check after the merge commit. |
 | `npm audit` | 16 vulnerabilities: 4 moderate, 10 high, 2 critical. Reported only. No upgrades in this PR. |
 
+## CI run result
+
+The workflow is valid and starts on PR #34, but the job does not run. The check
+run annotation for `8bf137a` says: "The job was not started because your account
+is locked due to a billing issue." Public-repo Actions minutes are free, but
+GitHub still blocks runs while the account is locked. John must fix the GitHub
+billing setting (Account settings, Billing) before any Actions job can run. The
+same checks were run locally and pass: `npm ci`, `npm test` (135 pass),
+`npm run gate:regression` (20/20) and `npm run build`.
+
 ## What needs John
 
 1. Review the full PR, including the T3 file `.github/workflows/ci.yml`.
-2. Merge the PR.
-3. Confirm production loads on https://proof-anchor.vercel.app after merge, and
+2. Fix the GitHub billing lock so the CI job can start. Re-run the `CI` check.
+3. Merge the PR.
+4. Confirm production loads on https://proof-anchor.vercel.app after merge, and
    that the CI job passes on `main`.
-4. At the U1 gate, pick theme Variant A or B.
+5. At the U1 gate, pick theme Variant A or B.
 
 The other decisions use the defaults in the plan: Variant A, Bearer-token API
 calls, Library Files only if Storage is ready, chat streaming later, npm lockfile.
