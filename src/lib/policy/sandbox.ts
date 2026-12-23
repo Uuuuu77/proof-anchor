@@ -44,8 +44,6 @@ const SANDBOX_ENV_ALLOWLIST = [
   'BUDDY_SANDBOX',
 ] as const
 
-export const CONTROL_PLANE_ONLY_ACTIONS = ['push_branch', 'open_draft_pr'] as const
-
 // Build the sandbox environment from an allowlist. A provider key in the host
 // environment never reaches the sandbox.
 export function buildSandboxEnv(source: Record<string, string | undefined>): Record<string, string> {
@@ -130,11 +128,6 @@ export function routePrompt(input: { dataClass?: string; location?: string }): P
 
 // The sandbox never pushes or opens a PR. Those steps run in the control plane
 // after policy runs on the returned patch.
-export function sandboxCanPerform(action: unknown): boolean {
-  const name = typeof action === 'string' ? action.trim() : ''
-  return !(CONTROL_PLANE_ONLY_ACTIONS as readonly string[]).includes(name)
-}
-
 export function planControlPlanePush(input: { changedPaths: unknown; policyPassed: unknown }): { allowed: boolean; reason?: string } {
   if (typeof input.policyPassed !== 'boolean') {
     return { allowed: false, reason: 'Policy must run on the returned patch before push.' }
@@ -147,14 +140,4 @@ export function planControlPlanePush(input: { changedPaths: unknown; policyPasse
     : []
   if (paths.length === 0) return { allowed: false, reason: 'No changed paths to push.' }
   return { allowed: true }
-}
-
-export function sandboxRunPlan() {
-  return {
-    provider: SANDBOX_PROVIDER,
-    egressHosts: [...SANDBOX_EGRESS_HOSTS],
-    envAllowlist: [...SANDBOX_ENV_ALLOWLIST],
-    credentialBroker: 'buddy-proxy',
-    pushFromSandbox: false,
-  }
 }

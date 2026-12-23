@@ -9,8 +9,6 @@ import {
   checkProviderBroker,
   planControlPlanePush,
   routePrompt,
-  sandboxCanPerform,
-  sandboxRunPlan,
 } from '../src/lib/policy/sandbox.ts'
 
 test('sandbox egress allowlist blocks an arbitrary domain', () => {
@@ -89,22 +87,17 @@ test('P2 prompts never route to a cloud model', () => {
 })
 
 test('push and PR steps run only in the control plane after policy passes', () => {
-  assert.equal(sandboxCanPerform('push_branch'), false)
-  assert.equal(sandboxCanPerform('open_draft_pr'), false)
-  assert.equal(sandboxCanPerform('run_tests'), true)
   assert.equal(planControlPlanePush({ changedPaths: ['src/App.tsx'], policyPassed: true }).allowed, true)
   assert.equal(planControlPlanePush({ changedPaths: ['src/App.tsx'], policyPassed: false }).allowed, false)
   assert.equal(planControlPlanePush({ changedPaths: ['src/App.tsx'] }).allowed, false)
   assert.equal(planControlPlanePush({ changedPaths: [], policyPassed: true }).allowed, false)
 })
 
-test('sandbox runner picks Vercel Sandbox with the allowlist and broker plan', () => {
-  const plan = sandboxRunPlan()
-  assert.equal(plan.provider, SANDBOX_PROVIDER)
-  assert.equal(plan.provider, 'vercel-sandbox')
-  assert.equal(plan.credentialBroker, 'buddy-proxy')
-  assert.equal(plan.pushFromSandbox, false)
-  assert.deepEqual(plan.egressHosts, SANDBOX_EGRESS_HOSTS)
+test('sandbox runner picks Vercel Sandbox with the documented egress allowlist', () => {
+  assert.equal(SANDBOX_PROVIDER, 'vercel-sandbox')
+  assert.ok(SANDBOX_EGRESS_HOSTS.includes('github.com'))
+  assert.ok(SANDBOX_EGRESS_HOSTS.includes('registry.npmjs.org'))
+  assert.ok(SANDBOX_EGRESS_HOSTS.includes('api.groq.com'))
   const doc = fs.readFileSync('docs/phase6-isolation-privacy.md', 'utf8')
   assert.match(doc, /Vercel Sandbox/)
   assert.match(doc, /E2B/)

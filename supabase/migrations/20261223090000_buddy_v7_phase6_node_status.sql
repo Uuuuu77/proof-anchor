@@ -5,7 +5,6 @@ CREATE TABLE IF NOT EXISTS public.buddy_nodes (
   owner_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   name TEXT NOT NULL DEFAULT 'home',
   allowlist JSONB NOT NULL DEFAULT '[]'::jsonb,
-  local_models JSONB NOT NULL DEFAULT '["ollama"]'::jsonb,
   last_seen_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),

@@ -81,7 +81,7 @@ function App() {
 
   useEffect(() => {
     if (surface !== 'settings') return
-    supabase.auth.getSession().then(({ data }) => data.session ? fetch('/api/workspace/nodes', { headers: { Authorization: `Bearer ${data.session.access_token}` } }) : null).then((response) => response?.ok ? response.json() : null).then((body) => { if (body && (body.status === 'online' || body.status === 'offline')) setNodeStatus(body.status) }).catch(() => setNodeStatus(null))
+    supabase.auth.getSession().then(({ data }) => data.session ? fetch('/api/workspace/nodes', { headers: { Authorization: `Bearer ${data.session.access_token}` } }) : null).then((response) => response?.ok ? response.json() : null).then((body) => setNodeStatus(body && body.status === 'online' ? 'online' : 'offline')).catch(() => setNodeStatus('offline'))
   }, [surface])
 
   async function ask() {
