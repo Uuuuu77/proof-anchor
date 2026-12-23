@@ -1,0 +1,41 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+
+const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'))
+const app = fs.readFileSync('src/App.tsx', 'utf8')
+
+test('U0 dead entries and old Proof File files are gone', () => {
+  for (const path of [
+    'index.html',
+    'src/main.tsx',
+    'vite.config.ts',
+    'src/vite-env.d.ts',
+    'src/legacy-pages',
+    'src/components/AssistantPanel.tsx',
+    'src/components/ProofCard.tsx',
+    'src/data/proofData.ts',
+    'src/utils/exportPdf.ts',
+    '.lovable',
+    '.gitlab-ci.yml',
+    'bun.lock',
+    'bun.lockb',
+  ]) {
+    assert.equal(fs.existsSync(path), false, `${path} should be removed`)
+  }
+})
+
+test('U0 keeps one lockfile, renames the package and prunes unused dependencies', () => {
+  assert.equal(pkg.name, 'buddy')
+  assert.equal(fs.existsSync('package-lock.json'), true)
+  for (const name of ['jspdf', 'recharts', 'react-router-dom', 'vite', '@vitejs/plugin-react-swc', 'lovable-tagger', 'drizzle-orm', 'drizzle-kit']) {
+    assert.equal(name in pkg.dependencies || name in pkg.devDependencies, false, `${name} should be removed`)
+  }
+  assert.equal(fs.readFileSync('vercel.json', 'utf8').includes('bun'), false)
+})
+
+test('U0 removes window.prompt and states why project creation is disabled', () => {
+  assert.doesNotMatch(app, /window\.prompt|\bprompt\(/)
+  assert.match(app, /New project <small>Coming in U5<\/small>/)
+  assert.match(app, /title="Creating a project from the UI is queued for U5\."/)
+})
