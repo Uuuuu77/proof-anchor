@@ -46,3 +46,10 @@ test('U0 uses one local check command and no GitHub workflow', () => {
   assert.equal(fs.existsSync('.github/workflows'), false)
   assert.equal(pkg.scripts.ci, 'npm test && npm run gate:regression && npm run build')
 })
+
+test('CI config runs the local check command on the free AppVeyor plan', () => {
+  const config = fs.readFileSync('appveyor.yml', 'utf8')
+  assert.match(config, /^image: Ubuntu2404$/m)
+  assert.match(config, /^\s*-\s*npm ci$/m)
+  assert.match(config, /^\s*-\s*npm run ci$/m)
+})

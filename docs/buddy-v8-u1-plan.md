@@ -238,7 +238,8 @@ That is true for Vercel and any CI runner.
 ## What automated checks cannot cover
 
 - `npm run ci` runs `npm test`, `npm run gate:regression` and `npm run build`.
-  No hosted CI is connected; GitHub workflows are not used.
+  `appveyor.yml` runs it on the free AppVeyor plan, once John connects the
+  project. GitHub workflows are not used.
 - Lighthouse, the Android install prompt and the production tab icon need a
   browser or a phone, so they stay with John.
 
