@@ -27,15 +27,13 @@ async function loadBrokerBudget(): Promise<BrokerBudget> {
     if (!row) return { ownerId, paused: true, spentUsd: Number.NaN, budgetUsd: Number.NaN }
 
     const timezone = typeof row.timezone === 'string' && row.timezone ? row.timezone : 'Africa/Nairobi'
+    // Shared spend ledger: buddy_task_events.cost_usd. The chat gateway reads
+    // the same events, so broker and chat calls count toward one daily budget.
     const { rows: spend } = await pool.query(
-      `select (
-         coalesce((select sum(cost_usd) from buddy_tasks
-           where owner_id = $1
-             and created_at >= (date_trunc('day', now() at time zone $2) at time zone $2)), 0)
-         + coalesce((select sum(cost_usd) from buddy_task_events
-           where owner_id = $1 and event_type = 'broker_call'
-             and created_at >= (date_trunc('day', now() at time zone $2) at time zone $2)), 0)
-       ) as spent`,
+      `select coalesce(sum(cost_usd), 0) as spent
+       from buddy_task_events
+       where owner_id = $1
+         and created_at >= (date_trunc('day', now() at time zone $2) at time zone $2)`,
       [ownerId, timezone],
     )
     return {

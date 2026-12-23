@@ -54,11 +54,13 @@ kill switch, daily budget and today's spend from the database, then calls
 class and the budget. The provider key is read from server env
 (`GROQ_API_KEY` / `GOOGLE_AI_API_KEY`) and injected as the header
 (`Authorization` for Groq, `x-goog-api-key` for Google). The response is
-scrubbed for the key before it returns to the sandbox. After a successful
-provider call, the route records the estimated cost as a `broker_call` event in
-`buddy_task_events`. The daily budget reads both `buddy_tasks` and these broker
-events, so repeated calls stop when the budget is reached. If the spend write
-fails, the broker fails closed. The sandbox environment
+scrubbed for the key before it returns to the sandbox. The cost estimate is
+server-side only (`ESTIMATED_CALL_USD`), so a sandbox cannot set the cost to
+zero by sending `estimatedUsd`. After a successful provider call, the route
+records that estimate as a `broker_call` event in `buddy_task_events`. The chat
+gateway reads and writes the same `buddy_task_events` ledger, so broker calls
+and chat calls count toward one daily budget. If the spend write fails, the
+broker fails closed. The sandbox environment
 is built from an allowlist (`buildSandboxEnv`), so an environment dump has no
 provider key or database secret.
 

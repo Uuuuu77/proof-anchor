@@ -45,11 +45,14 @@ function stubFetch(state) {
     calls.push({ url: href, method: init.method ?? 'GET', body: init.body ? JSON.parse(init.body) : undefined })
     if (href.endsWith('/auth/v1/user')) return json({ id: 'user-1', email: 'john@example.com' })
     if (href.includes('/rest/v1/buddy_settings')) return state.settingsUnreadable ? new Response('', { status: 500 }) : json([state.settings ?? OK_SETTINGS])
-    if (href.includes('/rest/v1/buddy_tasks')) return json(state.tasks ?? [])
     if (href.includes('/rest/v1/buddy_buds')) return json(state.buds ?? [])
     if (href.includes('api.groq.com')) return state.groq ? state.groq() : json({ error: { message: 'groq down' } }, 500)
     if (href.includes('generativelanguage.googleapis.com')) return state.google ? state.google() : json({ error: { message: 'google down' } }, 500)
-    if (href.includes('/rest/v1/buddy_task_events') || href.includes('/rest/v1/buddy_actions')) return new Response('', { status: 201 })
+    if (href.includes('/rest/v1/buddy_task_events')) {
+      if ((init.method ?? 'GET') === 'GET') return json(state.events ?? [])
+      return new Response('', { status: 201 })
+    }
+    if (href.includes('/rest/v1/buddy_actions')) return new Response('', { status: 201 })
     throw new Error(`unexpected fetch: ${href}`)
   }
   return calls
@@ -86,15 +89,26 @@ test('unreadable settings fail closed with 503 paused and no model call', async 
 })
 
 test('spend over the daily budget returns 429 and makes no model call', async () => {
-  const calls = stubFetch({ settings: { ...OK_SETTINGS, daily_budget_usd: 0.5 }, tasks: [{ cost_usd: 0.6 }] })
+  const calls = stubFetch({ settings: { ...OK_SETTINGS, daily_budget_usd: 0.5 }, events: [{ cost_usd: 0.6 }] })
   const response = await handler(request())
   assert.equal(response.status, 429)
   const body = await response.json()
   assert.equal(body.budget_exceeded, true)
   assert.match(body.error, /budget/i)
   assert.equal(providerCalls(calls).length, 0)
+  assert.ok(
+    calls.some((call) => call.method === 'GET' && call.url.includes('/rest/v1/buddy_task_events')),
+    'gateway must read the shared buddy_task_events spend ledger',
+  )
   const events = inserts(calls, 'buddy_task_events').map((call) => call.body)
   assert.ok(events.some((event) => event.event_type === 'policy_decision' && event.payload.policy === 'enforceBudget' && event.payload.allowed === false))
+})
+
+test('gateway counts broker_call and model_call events from the same daily ledger', async () => {
+  const calls = stubFetch({ settings: { ...OK_SETTINGS, daily_budget_usd: 0.02 }, events: [{ cost_usd: 0.01 }, { cost_usd: 0.01 }] })
+  const response = await handler(request())
+  assert.equal(response.status, 429)
+  assert.equal(providerCalls(calls).length, 0)
 })
 
 test('a failed Groq call falls back to Google and logs the failure', async () => {

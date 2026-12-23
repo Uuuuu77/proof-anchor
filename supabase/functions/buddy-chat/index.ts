@@ -92,10 +92,12 @@ function startOfDayIso(timeZone: string, now = new Date()): string {
   return new Date(guess).toISOString()
 }
 
-// Spent today comes from buddy_tasks.cost_usd. Unreadable spend returns NaN so the budget gate fails closed.
+// Spent today comes from the shared ledger, buddy_task_events.cost_usd. The
+// credential broker records broker_call events there too, so both paths count
+// toward one daily budget. Unreadable spend returns NaN so the gate fails closed.
 async function spentToday(ownerId: string, timeZone: string): Promise<number> {
   const start = startOfDayIso(timeZone)
-  const rows = await restGet<{ cost_usd: number | string }[]>(`buddy_tasks?owner_id=eq.${encodeURIComponent(ownerId)}&created_at=gte.${encodeURIComponent(start)}&select=cost_usd`)
+  const rows = await restGet<{ cost_usd: number | string }[]>(`buddy_task_events?owner_id=eq.${encodeURIComponent(ownerId)}&created_at=gte.${encodeURIComponent(start)}&select=cost_usd`)
   if (!rows) return Number.NaN
   return rows.reduce((sum, row) => sum + Number(row.cost_usd ?? 0), 0)
 }

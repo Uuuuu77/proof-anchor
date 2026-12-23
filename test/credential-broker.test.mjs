@@ -95,15 +95,27 @@ test('broker denies P2, over-budget, wrong host, pause, unknown provider and mis
   assert.match(p2.body.error, /P2/)
 
   const overBudget = await runBrokerPost({
-    body: { ...validBody, estimatedUsd: 0.2 },
+    body: validBody,
     keys: { groq: GROQ },
     paused: false,
-    spentUsd: 0.99,
+    spentUsd: 0.995,
     budgetUsd: 1,
     forward,
   })
   assert.equal(overBudget.status, 429)
   assert.equal(overBudget.body.budget_exceeded, true)
+
+  // A sandbox cannot skip the budget by sending a zero or small cost estimate.
+  const zeroEstimate = await runBrokerPost({
+    body: { ...validBody, estimatedUsd: 0 },
+    keys: { groq: GROQ },
+    paused: false,
+    spentUsd: 0.995,
+    budgetUsd: 1,
+    forward,
+  })
+  assert.equal(zeroEstimate.status, 429)
+  assert.equal(zeroEstimate.body.budget_exceeded, true)
 
   const wrongHost = await runBrokerPost({
     body: { ...validBody, url: 'https://evil.example/openai/v1/chat/completions' },
@@ -149,19 +161,19 @@ test('broker records spend so repeated calls hit the daily budget', async () => 
     spentUsd += entry.costUsd
   }
   const call = () => runBrokerPost({
-    body: { ...validBody, estimatedUsd: 0.6 },
+    body: { ...validBody, estimatedUsd: 0 },
     keys: { groq: GROQ },
     paused: false,
     spentUsd,
-    budgetUsd: 1,
+    budgetUsd: 0.015,
     forward: async () => ({ status: 200, text: JSON.stringify({ ok: true }) }),
     recordSpend,
   })
 
   const first = await call()
   assert.equal(first.status, 200)
-  assert.deepEqual(recorded, [{ provider: 'groq', costUsd: 0.6 }])
-  assert.equal(spentUsd, 0.6)
+  assert.deepEqual(recorded, [{ provider: 'groq', costUsd: 0.01 }], 'spend must use the server-side estimate, not the request body')
+  assert.equal(spentUsd, 0.01)
 
   const second = await call()
   assert.equal(second.status, 429)
@@ -242,12 +254,14 @@ test('broker route requires its own token, goes through checkProviderBroker, and
   assert.match(route, /google: process\.env\.GOOGLE_AI_API_KEY/)
   assert.match(route, /paused: budget\.paused/)
   assert.match(route, /buddy_settings/)
-  assert.match(route, /buddy_tasks/)
   assert.match(route, /buddy_task_events/)
+  assert.doesNotMatch(route, /from buddy_tasks\b/, 'broker must read the shared events ledger')
   assert.match(route, /recordSpend: \(entry\) => recordBrokerSpend\(budget\.ownerId, entry\)/)
   assert.match(route, /insert into buddy_task_events/)
 
   const lib = fs.readFileSync('src/lib/credentialBroker.ts', 'utf8')
   assert.match(lib, /checkProviderBroker\(/)
   assert.match(lib, /scrubSecret\(/)
+  assert.doesNotMatch(lib, /record\.estimatedUsd/, 'broker must not trust a client cost estimate')
+  assert.match(lib, /const estimatedUsd = ESTIMATED_CALL_USD/)
 })

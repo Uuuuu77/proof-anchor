@@ -82,10 +82,9 @@ export async function runBrokerPost(input: {
   if (typeof dataClass !== 'string' || !DATA_CLASSES.includes(dataClass)) {
     return { status: 400, body: { error: 'Unknown data class.' } }
   }
-  const estimatedUsd = record.estimatedUsd === undefined ? ESTIMATED_CALL_USD : record.estimatedUsd
-  if (typeof estimatedUsd !== 'number' || !Number.isFinite(estimatedUsd) || estimatedUsd < 0) {
-    return { status: 400, body: { error: 'estimatedUsd must be a non-negative number.' } }
-  }
+  // The cost estimate is server-side only. Any estimatedUsd in the sandbox
+  // request is ignored, so a sandbox cannot set the cost to zero.
+  const estimatedUsd = ESTIMATED_CALL_USD
   if (!record.payload || typeof record.payload !== 'object' || Array.isArray(record.payload)) {
     return { status: 400, body: { error: 'payload must be an object.' } }
   }
