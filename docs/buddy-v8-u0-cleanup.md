@@ -1,14 +1,16 @@
 # BUDDY v8: Phase U0 clean the ground
 
-Status: DONE_WITH_CONCERNS. Offline checks pass. The Vercel preview is Ready and
-returns HTTP 200 on `/` and `/sign-in`. Production still needs John's merge check.
-Open concern: the CI job has not run yet. GitHub Actions is blocked on this
-account by a billing lock, so the workflow was removed. The repo now has an
-AppVeyor config, but John must connect the AppVeyor project before a job can run
-(see CI below).
+Status: DONE. John merged PR #34 into `main` on 23 December 2026 (merge commit
+`8efc1c4`). Offline checks pass. The Vercel preview returned HTTP 200 on `/` and
+`/sign-in`.
 
-Branch: `buddy-v8-u0-cleanup`. Base: `main` `02bd476`. The branch now includes
-`main` `aa05179` (see Merge below).
+Open concern: the CI job has not run yet. GitHub Actions is blocked on this
+account by a billing lock, so the workflow was removed. The AppVeyor config is
+in follow-up PR #53, not in #34. John must connect the AppVeyor project before a
+job can run (see CI below).
+
+Branch: `buddy-v8-u0-cleanup`, merged. Base: `main` `02bd476`. The branch
+included `main` `aa05179` (see Merge below).
 
 ## What changed
 
@@ -79,7 +81,7 @@ had no importer and a missing package, so it was deleted too.
 | First-load JS on `/` before | 746,527 bytes uncompressed (`.next/diagnostics/route-bundle-stats.json`). |
 | First-load JS on `/` after | 746,101 bytes uncompressed. Change: -426 bytes. |
 | First-load JS on `/sign-in` | 719,563 bytes before and after (unchanged). |
-| Vercel preview loads | Vercel preview is Ready. `/` returns HTTP 200 (615,848 bytes) and `/sign-in` returns HTTP 200 (616,233 bytes). Re-check after the merge commit. |
+| Vercel preview loads | Vercel preview was Ready. `/` returned HTTP 200 (615,848 bytes) and `/sign-in` returned HTTP 200 (616,233 bytes). |
 | `npm audit` | 16 vulnerabilities: 4 moderate, 10 high, 2 critical. Reported only. No upgrades in this PR. |
 | `npm run lint` | Fails with 2 pre-existing errors (`no-control-regex`) in `src/lib/policy/egress.ts` and its copy in `supabase/functions/buddy-chat/policy/egress.ts`. Both are T3 paths and were not changed. |
 
@@ -95,6 +97,10 @@ usable on this account as it stands.
 ```bash
 npm ci && npm run ci
 ```
+
+The AppVeyor config is in follow-up PR #53, because PR #34 merged before it
+landed. PR #53 adds `appveyor.yml`, a guard test and these doc notes. It holds
+no app code.
 
 Free option chosen: AppVeyor. Its open-source plan needs no card and allows
 unlimited public projects, 1 concurrent job and a 60-minute job limit. The
@@ -118,10 +124,8 @@ GitHub workflows will not be used again. `test/u0-cleanup.test.mjs` fails if
 
 ## What needs John
 
-1. Review the full PR.
-2. Merge the PR.
-3. Confirm production loads on https://proof-anchor.vercel.app after merge.
-4. Connect the AppVeyor project, then check that the first job passes:
+1. Review and merge PR #53 (the CI follow-up).
+2. Connect the AppVeyor project, then check that the first job passes:
    1. Sign up at https://ci.appveyor.com/signup/free with GitHub.
    2. Add the `Uuuuu77/proof-anchor` project. Pick the public-repositories scope.
    3. Confirm the first build reads `appveyor.yml` and runs `npm ci`, then

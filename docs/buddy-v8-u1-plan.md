@@ -1,7 +1,7 @@
 # BUDDY v8: Phase U1 foundation plan
 
-Status: planned, not started. Start only after PR #34 merges and John confirms
-https://proof-anchor.vercel.app on production.
+Status: planned, not started. PR #34 is merged into `main`. The CI config is in
+follow-up PR #53.
 
 Branch: `buddy-v8-u1-foundation`, cut from updated `main`. One PR for U1.
 
@@ -233,7 +233,7 @@ That is true for Vercel and any CI runner.
 5. Confirm no raw colors exist outside `src/styles/tokens.css`.
 6. Review T3 files touched: `next.config.ts` (headers), `src/app/sign-in/**`
    (mark and tokens only), and any change to `src/proxy.ts` (none planned).
-7. Confirm production loads after merge, then U2 starts.
+7. U2 starts after U1 merges.
 
 ## What automated checks cannot cover
 
