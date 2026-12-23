@@ -12,6 +12,8 @@
     "test": "node --test test/*.test.mjs",
     "ci": "npm test && npm run gate:regression && npm run build",
     "gate:regression": "node scripts/eval-report.mjs",
+    "icons": "node scripts/build-icons.mjs",
+    "contrast": "node scripts/check-contrast.mjs",
     "seed:buds": "node scripts/seed-buds.mjs",
     "sync:policy": "node scripts/sync-edge-policy.mjs"
   },
@@ -79,6 +81,7 @@
     "eslint-plugin-react-refresh": "^0.4.20",
     "globals": "^15.15.0",
     "postcss": "^8.5.6",
+    "sharp": "0.35.6",
     "tailwindcss": "^3.4.17",
     "typescript": "^5.8.3",
     "typescript-eslint": "^8.38.0"

@@ -10,7 +10,7 @@ const edge = fs.readFileSync('supabase/functions/buddy-chat/index.ts', 'utf8')
 const authGate = fs.readFileSync('src/components/AuthGate.tsx', 'utf8')
 const proxy = fs.readFileSync('src/proxy.ts', 'utf8')
 const browserClient = fs.readFileSync('src/integrations/supabase/client.ts', 'utf8')
-const app = fs.readFileSync('src/App.tsx', 'utf8')
+const app = fs.readFileSync('src/components/shell/AppShell.tsx', 'utf8')
 
 test('allowlist comparison is normalized and fails closed', () => {
   assert.match(auth, /email\.trim\(\)\.toLowerCase\(\) === allowedEmail\.trim\(\)\.toLowerCase\(\)/)

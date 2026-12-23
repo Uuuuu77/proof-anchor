@@ -1,7 +1,8 @@
 # BUDDY v8: Phase U1 foundation plan
 
-Status: planned, not started. PR #34 is merged into `main`. The CI config is in
-follow-up PR #53.
+Status: implemented on `buddy-v8-u1-foundation`, waiting for John's gate. PR #34
+is merged and the CI config is in follow-up PR #53. See
+[buddy-v8-u1-foundation.md](buddy-v8-u1-foundation.md) for evidence.
 
 Branch: `buddy-v8-u1-foundation`, cut from updated `main`. One PR for U1.
 

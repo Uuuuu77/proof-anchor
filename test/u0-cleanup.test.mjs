@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 
 const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'))
-const app = fs.readFileSync('src/App.tsx', 'utf8')
+// U1 moved the project picker into the shell and deleted the old App.tsx.
+const shell = fs.readFileSync('src/components/shell/ProjectSwitcher.tsx', 'utf8')
 
 test('U0 dead entries and old Proof File files are gone', () => {
   for (const path of [
@@ -37,9 +38,10 @@ test('U0 keeps one lockfile, renames the package and prunes unused dependencies'
 })
 
 test('U0 removes window.prompt and states why project creation is disabled', () => {
-  assert.doesNotMatch(app, /window\.prompt|\bprompt\(/)
-  assert.match(app, /New project <small>Coming in U5<\/small>/)
-  assert.match(app, /title="Creating a project from the UI is queued for U5\."/)
+  assert.equal(fs.existsSync('src/App.tsx'), false)
+  assert.doesNotMatch(shell, /window\.prompt|\bprompt\(/)
+  assert.match(shell, /New project <small>Coming in U5<\/small>/)
+  assert.match(shell, /title="Creating a project from the UI is queued for U5\."/)
 })
 
 test('U0 uses one local check command and no GitHub workflow', () => {

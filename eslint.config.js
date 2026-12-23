@@ -26,4 +26,18 @@ export default tseslint.config(
       "@typescript-eslint/no-require-imports": "off",
     },
   },
+  {
+    // Raw form fields caused the white-box bug. Use the shared UI components.
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/components/ui/**"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "JSXOpeningElement[name.name='input'], JSXOpeningElement[name.name='textarea']",
+          message: "Use Input or Textarea from src/components/ui instead of a raw field.",
+        },
+      ],
+    },
+  },
 );

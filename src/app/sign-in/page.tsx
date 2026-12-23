@@ -4,7 +4,6 @@ import { useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import AuthGate from '@/components/AuthGate'
 import { AuthProvider, useAuth } from '@/hooks/useAuth'
-import '@/App.css'
 
 function RedirectSignedInUser() {
   const { session } = useAuth()
