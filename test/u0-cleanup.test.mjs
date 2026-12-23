@@ -16,6 +16,7 @@ test('U0 dead entries and old Proof File files are gone', () => {
     'src/components/ProofCard.tsx',
     'src/data/proofData.ts',
     'src/utils/exportPdf.ts',
+    'src/components/ui/chart.tsx',
     '.lovable',
     '.gitlab-ci.yml',
     'bun.lock',
@@ -28,7 +29,7 @@ test('U0 dead entries and old Proof File files are gone', () => {
 test('U0 keeps one lockfile, renames the package and prunes unused dependencies', () => {
   assert.equal(pkg.name, 'buddy')
   assert.equal(fs.existsSync('package-lock.json'), true)
-  for (const name of ['jspdf', 'recharts', 'react-router-dom', 'vite', '@vitejs/plugin-react-swc', 'lovable-tagger', 'drizzle-orm', 'drizzle-kit']) {
+  for (const name of ['jspdf', 'recharts', 'react-router-dom', 'vite', '@vitejs/plugin-react-swc', 'lovable-tagger', 'drizzle-orm', 'drizzle-kit', '@tailwindcss/typography']) {
     assert.equal(name in pkg.dependencies || name in pkg.devDependencies, false, `${name} should be removed`)
   }
   assert.equal(fs.readFileSync('vercel.json', 'utf8').includes('bun'), false)
