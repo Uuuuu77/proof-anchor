@@ -1,0 +1,12 @@
+version: 1.0.{build}
+
+# Free AppVeyor open-source plan. Public repositories only.
+image: Ubuntu2404
+
+install:
+  - npm ci
+
+build: off
+
+test_script:
+  - npm run ci

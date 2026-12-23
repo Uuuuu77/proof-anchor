@@ -1,12 +1,16 @@
 # BUDDY v8: Phase U0 clean the ground
 
-Status: DONE_WITH_CONCERNS. Offline checks pass. The Vercel preview is Ready and
-returns HTTP 200 on `/` and `/sign-in`. Production still needs John's merge check.
-Open concern: no automated CI runs on pull requests. GitHub Actions is blocked on
-this account by a billing lock, so the workflow was removed (see CI below).
+Status: DONE. John merged PR #34 into `main` on 23 December 2026 (merge commit
+`8efc1c4`). Offline checks pass. The Vercel preview returned HTTP 200 on `/` and
+`/sign-in`.
 
-Branch: `buddy-v8-u0-cleanup`. Base: `main` `02bd476`. The branch now includes
-`main` `aa05179` (see Merge below).
+Open concern: the CI job has not run yet. GitHub Actions is blocked on this
+account by a billing lock, so the workflow was removed. The AppVeyor config is
+in follow-up PR #53, not in #34. John must connect the AppVeyor project before a
+job can run (see CI below).
+
+Branch: `buddy-v8-u0-cleanup`, merged. Base: `main` `02bd476`. The branch
+included `main` `aa05179` (see Merge below).
 
 ## What changed
 
@@ -77,7 +81,7 @@ had no importer and a missing package, so it was deleted too.
 | First-load JS on `/` before | 746,527 bytes uncompressed (`.next/diagnostics/route-bundle-stats.json`). |
 | First-load JS on `/` after | 746,101 bytes uncompressed. Change: -426 bytes. |
 | First-load JS on `/sign-in` | 719,563 bytes before and after (unchanged). |
-| Vercel preview loads | Vercel preview is Ready. `/` returns HTTP 200 (615,848 bytes) and `/sign-in` returns HTTP 200 (616,233 bytes). Re-check after the merge commit. |
+| Vercel preview loads | Vercel preview was Ready. `/` returned HTTP 200 (615,848 bytes) and `/sign-in` returned HTTP 200 (616,233 bytes). |
 | `npm audit` | 16 vulnerabilities: 4 moderate, 10 high, 2 critical. Reported only. No upgrades in this PR. |
 | `npm run lint` | Fails with 2 pre-existing errors (`no-control-regex`) in `src/lib/policy/egress.ts` and its copy in `supabase/functions/buddy-chat/policy/egress.ts`. Both are T3 paths and were not changed. |
 
@@ -94,26 +98,38 @@ usable on this account as it stands.
 npm ci && npm run ci
 ```
 
-No hosted CI is connected. Free options for this public repo, when John wants
-to connect one:
+The AppVeyor config is in follow-up PR #53, because PR #34 merged before it
+landed. PR #53 adds `appveyor.yml`, a guard test and these doc notes. It holds
+no app code.
 
-- Cirrus CI: free for public repositories, Linux containers included. Needs
-  the Cirrus CI GitHub App and a `.cirrus.yml` file.
-- AppVeyor: free plan for open-source projects. Needs an AppVeyor account and a
-  `.appveyor.yml` file.
-- Woodpecker CI: fully open source, self-hosted on John's own server.
-- Jenkins: open source, self-hosted.
+Free option chosen: AppVeyor. Its open-source plan needs no card and allows
+unlimited public projects, 1 concurrent job and a 60-minute job limit. The
+check takes a few minutes, so the limit is fine. The repo is public, so it
+qualifies.
 
-No config file is added for a service that is not connected. GitHub workflows
-will not be used again.
+`appveyor.yml` is the only config file. It runs `npm ci`, then `npm run ci` on
+the `Ubuntu2404` image.
+
+Why not the others:
+
+- Cirrus CI shut down on 1 June 2026.
+- CircleCI and GitLab CI need an account and, for the full free open-source
+  allowance, a program application. Their standard free tier also works, but is
+  smaller.
+- Woodpecker CI and Jenkins are open source but need a server to host them.
+
+GitHub workflows will not be used again. `test/u0-cleanup.test.mjs` fails if
+`.github/workflows` returns or if the AppVeyor config stops running
+`npm ci && npm run ci`.
 
 ## What needs John
 
-1. Review the full PR.
-2. Merge the PR.
-3. Confirm production loads on https://proof-anchor.vercel.app after merge.
-4. Optional: pick a free CI service and connect it. The only command it needs to
-   run is `npm ci && npm run ci`.
+1. Review and merge PR #53 (the CI follow-up).
+2. Connect the AppVeyor project, then check that the first job passes:
+   1. Sign up at https://ci.appveyor.com/signup/free with GitHub.
+   2. Add the `Uuuuu77/proof-anchor` project. Pick the public-repositories scope.
+   3. Confirm the first build reads `appveyor.yml` and runs `npm ci`, then
+      `npm run ci`.
 5. At the U1 gate, pick theme Variant A or B.
 
 The other decisions use the defaults in the plan: Variant A, Bearer-token API
