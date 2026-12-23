@@ -42,6 +42,7 @@ test('sandbox environment dump has no provider key or database secret', () => {
     HOME: '/sandbox',
     BUDDY_TASK_ID: 'task-1',
     BUDDY_WORKDIR: '/sandbox/repo',
+    BUDDY_BROKER_TOKEN: 'broker_token',
     GROQ_API_KEY: 'gsk_test_secret',
     GOOGLE_AI_API_KEY: 'AIza_test_secret',
     SUPABASE_SERVICE_ROLE_KEY: 'service_secret',
@@ -58,6 +59,7 @@ test('sandbox environment dump has no provider key or database secret', () => {
   }
   assert.equal(env.PATH, '/usr/bin')
   assert.equal(env.BUDDY_TASK_ID, 'task-1')
+  assert.equal(env.BUDDY_BROKER_TOKEN, 'broker_token')
 })
 
 test('credential broker injects the key header and enforces budget and data class', () => {

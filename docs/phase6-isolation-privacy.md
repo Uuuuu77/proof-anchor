@@ -68,6 +68,18 @@ provider key or database secret.
 Set `BUDDY_BROKER_TOKEN` as a long random value in Vercel and in the sandbox
 env. It only allows broker calls and never grants provider keys.
 
+### Sandbox runner adapter
+
+`src/lib/sandboxRunner.ts` builds each Vercel Sandbox start spec from the same
+allowlists: `egress.allowedHosts` is `SANDBOX_EGRESS_HOSTS` with plain http
+blocked, and `env` comes from `buildSandboxEnv`, which includes
+`BUDDY_BROKER_TOKEN` but no provider key or database secret. Model calls go to
+`https://proof-anchor.vercel.app/api/buddy/broker` with the
+`x-buddy-broker-token` header. The adapter does not send `estimatedUsd`, so the
+broker sets the cost. P2 data, wrong provider hosts and broker URLs outside the
+egress allowlist are denied before a sandbox starts. The sandbox is always
+stopped after the call. Offline tests use a fake runner client and fetch.
+
 ### Control-plane push
 
 The sandbox never pushes or opens a PR (`sandboxCanPerform`). The control plane
@@ -106,8 +118,8 @@ local model, and the P2 vault is readable only by runs that use local models.
 
 1. Apply `supabase/migrations/20261223090000_buddy_v7_phase6_node_status.sql`
    (`supabase db push` or the SQL editor) and run the two verification queries.
-2. Enable Vercel Sandbox on the project and add the `@vercel/sandbox` SDK when
-   the runner adapter is built.
+2. Enable Vercel Sandbox on the project, add the `@vercel/sandbox` SDK, and
+   connect the runner client port in `src/lib/sandboxRunner.ts` to the SDK.
 3. Set `BUDDY_BROKER_TOKEN`, `GROQ_API_KEY` and `GOOGLE_AI_API_KEY` in Vercel
    (server only). The app host (`proof-anchor.vercel.app`) is in the sandbox
    egress allowlist, so the sandbox can reach `/api/buddy/broker`.

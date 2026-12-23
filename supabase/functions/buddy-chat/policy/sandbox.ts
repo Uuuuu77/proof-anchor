@@ -47,6 +47,8 @@ const SANDBOX_ENV_ALLOWLIST = [
   'BUDDY_TASK_ID',
   'BUDDY_WORKDIR',
   'BUDDY_SANDBOX',
+  // Broker token only allows calls to /api/buddy/broker. It never grants provider keys.
+  'BUDDY_BROKER_TOKEN',
 ] as const
 
 // Build the sandbox environment from an allowlist. A provider key in the host
