@@ -17,6 +17,7 @@ test('U0 dead entries and old Proof File files are gone', () => {
     'src/data/proofData.ts',
     'src/utils/exportPdf.ts',
     'src/components/ui/chart.tsx',
+    'src/lib/server/db.ts',
     '.lovable',
     '.gitlab-ci.yml',
     'bun.lock',
@@ -39,4 +40,15 @@ test('U0 removes window.prompt and states why project creation is disabled', () 
   assert.doesNotMatch(app, /window\.prompt|\bprompt\(/)
   assert.match(app, /New project <small>Coming in U5<\/small>/)
   assert.match(app, /title="Creating a project from the UI is queued for U5\."/)
+})
+
+test('U0 keeps a read-only CI workflow for tests, gate and build', () => {
+  const ci = fs.readFileSync('.github/workflows/ci.yml', 'utf8')
+  assert.match(ci, /permissions:\n  contents: read/)
+  assert.match(ci, /persist-credentials: false/)
+  assert.match(ci, /npm ci/)
+  assert.match(ci, /npm test/)
+  assert.match(ci, /npm run gate:regression/)
+  assert.match(ci, /npm run build/)
+  assert.doesNotMatch(ci, /pull_request_target/)
 })
