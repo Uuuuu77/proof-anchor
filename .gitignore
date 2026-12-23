@@ -29,3 +29,6 @@ dist-ssr
 
 .next
 next-env.d.ts
+
+# Generated eval reports
+eval/

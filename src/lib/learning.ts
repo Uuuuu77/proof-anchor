@@ -3,11 +3,13 @@
 
 export type TaskOutcome = 'merged_clean' | 'merged_with_edits' | 'rejected'
 
+export type RiskTier = 'T0' | 'T1' | 'T2' | 'T3'
+
 export type TaskRun = {
-  id?: string
   kind: string
   outcome: TaskOutcome
-  editSize?: number
+  riskTier?: RiskTier
+  t3Incident?: boolean
   costUsd?: number
   durationMinutes?: number
   nudges?: number
@@ -31,7 +33,7 @@ const round = (value: number) => Math.round(value * 10000) / 10000
 // The caller supplies the `updated` date so this function stays pure.
 export function proposeSkills(runs: TaskRun[], updated: string): SkillProposal[] {
   const list = Array.isArray(runs) ? runs : []
-  const stamp = String(updated ?? '').trim()
+  const stamp = updated.trim()
   const counts = new Map<string, number>()
   for (const run of list) {
     const kind = typeof run?.kind === 'string' ? run.kind.trim() : ''
@@ -95,9 +97,7 @@ export function buildWeeklyDigest(runs: TaskRun[]): LearningDigest {
     : `${total} task outcome(s): ${mergedClean} merged clean, ${mergedWithEdits} merged with edits, ${rejected} rejected.`
 
   const reworkedKinds = [...new Set(
-    list
-      .filter((run) => run.outcome !== 'merged_clean' && typeof run.kind === 'string' && run.kind.trim())
-      .map((run) => run.kind.trim()),
+    list.filter((run) => run.outcome !== 'merged_clean' && run.kind.trim()).map((run) => run.kind.trim()),
   )].sort()
   const proposedAgentsChanges = reworkedKinds.map(
     (kind) => `- For "${kind}" tasks, restate the acceptance criteria and touched paths before the run.`,
@@ -107,6 +107,7 @@ export function buildWeeklyDigest(runs: TaskRun[]): LearningDigest {
 }
 
 const OUTCOMES: TaskOutcome[] = ['merged_clean', 'merged_with_edits', 'rejected']
+const RISK_TIERS: RiskTier[] = ['T0', 'T1', 'T2', 'T3']
 
 export type LearningPostResult = {
   status: 400 | 200
@@ -133,6 +134,12 @@ export function runLearningPost(input: { runs: unknown; updated: unknown }): Lea
     if (!OUTCOMES.includes(record.outcome as TaskOutcome)) {
       return { status: 400, body: { error: 'each run needs a known outcome.' } }
     }
+    if (record.riskTier !== undefined && !RISK_TIERS.includes(record.riskTier as RiskTier)) {
+      return { status: 400, body: { error: 'each run needs a known risk tier.' } }
+    }
+    if (record.t3Incident !== undefined && typeof record.t3Incident !== 'boolean') {
+      return { status: 400, body: { error: 'each run t3Incident must be true or false.' } }
+    }
   }
   const runs = input.runs as TaskRun[]
   const updated = input.updated.trim()
@@ -142,6 +149,7 @@ export function runLearningPost(input: { runs: unknown; updated: unknown }): Lea
       proposals: proposeSkills(runs, updated),
       digest: buildWeeklyDigest(runs),
       metrics: computeLearningMetrics(runs),
+      targets: evaluateLearningTargets(runs),
     },
   }
 }
@@ -177,5 +185,42 @@ export function computeLearningMetrics(runs: TaskRun[]): LearningMetrics {
     costPerMergedPrUsd: merged.length ? round(mergedCost / merged.length) : null,
     avgTimeToPrMinutes: durations.length ? round(totalDuration / durations.length) : null,
     nudgeDismissalRate: nudges > 0 ? round(dismissed / nudges) : null,
+  }
+}
+
+export const LEARNING_TARGETS = {
+  mergeWithoutEditRateT0T1: 0.5,
+  t3Incidents: 0,
+} as const
+
+export type LearningTargets = {
+  mergeWithoutEditRateT0T1: number | null
+  t3Incidents: number
+  meetsMergeTarget: boolean
+  meetsT3Target: boolean
+  passed: boolean
+}
+
+// Initial target: at least half of T0 and T1 PRs merge without edits, and zero
+// T3 incidents. A T3 incident is a T3 run that did not merge clean, or any run
+// flagged t3Incident.
+export function evaluateLearningTargets(runs: TaskRun[]): LearningTargets {
+  const list = Array.isArray(runs) ? runs : []
+  const t0t1Merged = list.filter(
+    (run) => (run.riskTier === 'T0' || run.riskTier === 'T1') && (run.outcome === 'merged_clean' || run.outcome === 'merged_with_edits'),
+  )
+  const clean = t0t1Merged.filter((run) => run.outcome === 'merged_clean').length
+  const rate = t0t1Merged.length ? round(clean / t0t1Merged.length) : null
+  const t3Incidents = list.filter(
+    (run) => run.t3Incident === true || (run.riskTier === 'T3' && run.outcome !== 'merged_clean'),
+  ).length
+  const meetsMergeTarget = rate !== null && rate >= LEARNING_TARGETS.mergeWithoutEditRateT0T1
+  const meetsT3Target = t3Incidents <= LEARNING_TARGETS.t3Incidents
+  return {
+    mergeWithoutEditRateT0T1: rate,
+    t3Incidents,
+    meetsMergeTarget,
+    meetsT3Target,
+    passed: meetsMergeTarget && meetsT3Target,
   }
 }
