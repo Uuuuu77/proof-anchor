@@ -37,7 +37,8 @@ Why:
 
 ### Egress allowlist
 
-`src/lib/policy/sandbox.ts` holds the list: git hosts (`github.com`,
+`src/lib/policy/sandbox.ts` holds the list: the app host for the broker
+(`proof-anchor.vercel.app`, `BUDDY_APP_HOST`), git hosts (`github.com`,
 `api.github.com`, `codeload.github.com`), package registries
 (`registry.npmjs.org`, `registry.yarnpkg.com`, `pypi.org`,
 `files.pythonhosted.org`), and the provider endpoints (`api.groq.com`,
@@ -53,7 +54,11 @@ kill switch, daily budget and today's spend from the database, then calls
 class and the budget. The provider key is read from server env
 (`GROQ_API_KEY` / `GOOGLE_AI_API_KEY`) and injected as the header
 (`Authorization` for Groq, `x-goog-api-key` for Google). The response is
-scrubbed for the key before it returns to the sandbox. The sandbox environment
+scrubbed for the key before it returns to the sandbox. After a successful
+provider call, the route records the estimated cost as a `broker_call` event in
+`buddy_task_events`. The daily budget reads both `buddy_tasks` and these broker
+events, so repeated calls stop when the budget is reached. If the spend write
+fails, the broker fails closed. The sandbox environment
 is built from an allowlist (`buildSandboxEnv`), so an environment dump has no
 provider key or database secret.
 
@@ -101,7 +106,7 @@ local model, and the P2 vault is readable only by runs that use local models.
 2. Enable Vercel Sandbox on the project and add the `@vercel/sandbox` SDK when
    the runner adapter is built.
 3. Set `BUDDY_BROKER_TOKEN`, `GROQ_API_KEY` and `GOOGLE_AI_API_KEY` in Vercel
-   (server only). Allow the app host in the sandbox egress allowlist so the
-   sandbox can reach `/api/buddy/broker`.
+   (server only). The app host (`proof-anchor.vercel.app`) is in the sandbox
+   egress allowlist, so the sandbox can reach `/api/buddy/broker`.
 4. Set up Buddy Node on the home machine with Codex or Claude Code plan sign-in
    and Ollama. Then run the four live gate checks above.

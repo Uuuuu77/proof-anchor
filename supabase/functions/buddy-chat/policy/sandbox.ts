@@ -6,8 +6,13 @@ import { checkEgress } from './egress.ts'
 
 export const SANDBOX_PROVIDER = 'vercel-sandbox'
 
-// Egress allowlist: git host, package registries, and the Bud's provider endpoints.
+// The app host that serves the credential broker route.
+export const BUDDY_APP_HOST = 'proof-anchor.vercel.app'
+
+// Egress allowlist: the app host for the broker, git hosts, package registries,
+// and the Bud's provider endpoints.
 export const SANDBOX_EGRESS_HOSTS = [
+  BUDDY_APP_HOST,
   'github.com',
   'api.github.com',
   'codeload.github.com',

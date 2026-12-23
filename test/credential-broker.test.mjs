@@ -141,6 +141,68 @@ test('broker denies P2, over-budget, wrong host, pause, unknown provider and mis
   assert.equal(forwarded, 0, 'denied requests must never reach the provider')
 })
 
+test('broker records spend so repeated calls hit the daily budget', async () => {
+  let spentUsd = 0
+  const recorded = []
+  const recordSpend = async (entry) => {
+    recorded.push(entry)
+    spentUsd += entry.costUsd
+  }
+  const call = () => runBrokerPost({
+    body: { ...validBody, estimatedUsd: 0.6 },
+    keys: { groq: GROQ },
+    paused: false,
+    spentUsd,
+    budgetUsd: 1,
+    forward: async () => ({ status: 200, text: JSON.stringify({ ok: true }) }),
+    recordSpend,
+  })
+
+  const first = await call()
+  assert.equal(first.status, 200)
+  assert.deepEqual(recorded, [{ provider: 'groq', costUsd: 0.6 }])
+  assert.equal(spentUsd, 0.6)
+
+  const second = await call()
+  assert.equal(second.status, 429)
+  assert.equal(second.body.budget_exceeded, true)
+  assert.equal(recorded.length, 1, 'denied calls must not record spend')
+})
+
+test('broker does not record spend on denial or provider error, and fails closed if the write fails', async () => {
+  let recorded = 0
+  const recordSpend = async () => { recorded += 1 }
+  const forward = async () => ({ status: 200, text: '{}' })
+
+  const denied = await runBrokerPost({ body: { ...validBody, dataClass: 'P2' }, keys: { groq: GROQ }, paused: false, spentUsd: 0, budgetUsd: 1, forward, recordSpend })
+  assert.equal(denied.status, 403)
+
+  const providerError = await runBrokerPost({
+    body: validBody,
+    keys: { groq: GROQ },
+    paused: false,
+    spentUsd: 0,
+    budgetUsd: 1,
+    forward: async () => ({ status: 500, text: '{\"error\":\"down\"}' }),
+    recordSpend,
+  })
+  assert.equal(providerError.status, 500)
+  assert.equal(recorded, 0)
+
+  const writeFailed = await runBrokerPost({
+    body: validBody,
+    keys: { groq: GROQ },
+    paused: false,
+    spentUsd: 0,
+    budgetUsd: 1,
+    forward,
+    recordSpend: async () => { throw new Error('db down') },
+  })
+  assert.equal(writeFailed.status, 503)
+  assert.match(writeFailed.body.error, /spend/i)
+  assert.equal(JSON.stringify(writeFailed.body).includes(GROQ), false)
+})
+
 test('broker fails closed on bad budget numbers and provider network failure', async () => {
   const badBudget = await runBrokerPost({
     body: validBody,
@@ -181,6 +243,9 @@ test('broker route requires its own token, goes through checkProviderBroker, and
   assert.match(route, /paused: budget\.paused/)
   assert.match(route, /buddy_settings/)
   assert.match(route, /buddy_tasks/)
+  assert.match(route, /buddy_task_events/)
+  assert.match(route, /recordSpend: \(entry\) => recordBrokerSpend\(budget\.ownerId, entry\)/)
+  assert.match(route, /insert into buddy_task_events/)
 
   const lib = fs.readFileSync('src/lib/credentialBroker.ts', 'utf8')
   assert.match(lib, /checkProviderBroker\(/)

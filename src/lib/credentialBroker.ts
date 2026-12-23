@@ -22,6 +22,11 @@ export type BrokerForwardResult = {
 
 export type BrokerForward = (input: BrokerForwardInput) => Promise<BrokerForwardResult>
 
+export type BrokerSpendEntry = {
+  provider: string
+  costUsd: number
+}
+
 export type BrokerPostResult = {
   status: number
   body: Record<string, unknown>
@@ -57,6 +62,7 @@ export async function runBrokerPost(input: {
   spentUsd: number
   budgetUsd: number
   forward: BrokerForward
+  recordSpend?: (entry: BrokerSpendEntry) => Promise<void>
 }): Promise<BrokerPostResult> {
   if (input.paused !== false) {
     return { status: 503, body: { error: 'Buddy is paused.', paused: true } }
@@ -125,6 +131,20 @@ export async function runBrokerPost(input: {
     return { status: 502, body: { error: 'Provider request failed.' } }
   }
 
+  const status = Number.isInteger(upstream?.status) && upstream.status >= 100 && upstream.status <= 599
+    ? upstream.status
+    : 502
+
+  // Record spend after a successful provider call so the daily budget limits
+  // repeated calls. A failed write fails closed so budget cannot be bypassed.
+  if (status >= 200 && status < 300 && input.recordSpend) {
+    try {
+      await input.recordSpend({ provider, costUsd: estimatedUsd })
+    } catch {
+      return { status: 503, body: { error: 'Spend could not be recorded.' } }
+    }
+  }
+
   const safeText = scrubSecret(String(upstream?.text ?? ''), secret)
   let parsed: unknown = null
   try {
@@ -135,8 +155,5 @@ export async function runBrokerPost(input: {
   const responseBody = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
     ? (parsed as Record<string, unknown>)
     : { text: safeText }
-  const status = Number.isInteger(upstream?.status) && upstream.status >= 100 && upstream.status <= 599
-    ? upstream.status
-    : 502
   return { status, body: responseBody }
 }
