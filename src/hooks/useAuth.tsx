@@ -19,9 +19,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   useEffect(() => {
     let active = true;
     let subscription: { unsubscribe: () => void } | null = null;
-    const fallback = window.setTimeout(() => {
-      if (active) setLoading(false);
-    }, 4000);
 
     import("@/integrations/supabase/client").then(({ supabase }) => {
       if (!active) return;
@@ -44,7 +41,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
     return () => {
       active = false;
-      window.clearTimeout(fallback);
       subscription?.unsubscribe();
     };
   }, []);
