@@ -59,8 +59,9 @@ server-side only (`ESTIMATED_CALL_USD`), so a sandbox cannot set the cost to
 zero by sending `estimatedUsd`. After a successful provider call, the route
 records that estimate as a `broker_call` event in `buddy_task_events`. The chat
 gateway reads and writes the same `buddy_task_events` ledger, so broker calls
-and chat calls count toward one daily budget. If the spend write fails, the
-broker fails closed. The sandbox environment
+and chat calls count toward one daily budget. If the spend write fails, both
+paths fail closed: the broker returns 503, and the chat gateway returns 503
+and withholds the model reply. The sandbox environment
 is built from an allowlist (`buildSandboxEnv`), so an environment dump has no
 provider key or database secret.
 
