@@ -4,7 +4,9 @@ import fs from 'node:fs'
 
 const migration = fs.readFileSync('supabase/migrations/20261222150000_buddy_v7_phase5_trace_review.sql', 'utf8')
 const route = fs.readFileSync('src/app/api/workspace/traces/route.ts', 'utf8')
-const app = fs.readFileSync('src/App.tsx', 'utf8')
+// U1 moved the trace review surface out of the interim UI. The API stays in
+// place and the surface returns with the Work rebuild in U3.
+const page = fs.readFileSync('src/app/(app)/work/page.tsx', 'utf8')
 
 test('migration creates buddy_trace_reviews with RLS and ownership', () => {
   assert.match(migration, /CREATE TABLE IF NOT EXISTS public\.buddy_trace_reviews \(/)
@@ -32,8 +34,9 @@ test('traces route requires an allowlisted user and validates input', () => {
   assert.match(route, /on conflict \(owner_id, trace_event_id\)/)
 })
 
-test('app exposes a trace review surface', () => {
-  assert.match(app, /label: 'Trace review', icon: ClipboardList, surface: 'traces'/)
-  assert.match(app, /surface === 'traces' &&/)
-  assert.match(app, /\/api\/workspace\/traces/)
+test('the trace review API stays available while the surface waits for U3', () => {
+  assert.match(route, /export async function GET/)
+  assert.match(route, /export async function POST/)
+  assert.equal(fs.existsSync('src/lib/traceReview.ts'), true)
+  assert.doesNotMatch(page, /\/api\/workspace\/traces/, 'U1 must not show a trace screen it cannot fill')
 })

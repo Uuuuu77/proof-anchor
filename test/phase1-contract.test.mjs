@@ -7,7 +7,7 @@ const migration = fs.readFileSync('supabase/migrations/20261222120000_buddy_v7_p
 const edge = fs.readFileSync('supabase/functions/buddy-chat/index.ts', 'utf8')
 const chatRoute = fs.readFileSync('src/app/api/buddy/chat/route.ts', 'utf8')
 const settingsRoute = fs.readFileSync('src/app/api/workspace/settings/route.ts', 'utf8')
-const app = fs.readFileSync('src/App.tsx', 'utf8')
+const chip = fs.readFileSync('src/components/shell/KillSwitchChip.tsx', 'utf8')
 const bud = fs.readFileSync('buds/coding/BUD.md', 'utf8')
 
 test('migration creates every Section 6 table and enables RLS on each', () => {
@@ -96,12 +96,12 @@ test('the settings route requires an allowlisted user and writes the kill switch
   assert.match(settingsRoute, /checkKillSwitch\(\{ kill_switch: row\.kill_switch \}\)/)
 })
 
-test('the app has a kill switch toggle in Settings and no other new screen', () => {
-  assert.match(app, /label: 'Settings', icon: ShieldAlert, surface: 'settings'/)
-  assert.match(app, /fetch\('\/api\/workspace\/settings'/)
-  assert.match(app, /method: 'PUT'[\s\S]{0,200}killSwitch: next/)
-  assert.match(app, /aria-pressed=\{killSwitch === true\}/)
-  assert.match(app, /Kill switch/)
+test('the shell reads the kill switch and the write stays routed for U6', () => {
+  assert.match(chip, /fetch\('\/api\/workspace\/settings'/)
+  assert.match(chip, /Kill switch/)
+  assert.match(chip, /'unknown'/, 'a failed read must show unknown, never off')
+  assert.match(settingsRoute, /method === 'PUT'|export async function PUT/)
+  assert.match(settingsRoute, /typeof body\.killSwitch !== 'boolean'/)
 })
 
 test('the coding Bud file declares every frontmatter field', () => {

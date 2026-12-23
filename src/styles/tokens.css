@@ -1,0 +1,154 @@
+/*
+ * Buddy design tokens. This is the only file with color values.
+ * Colors are space-separated RGB channels, so Tailwind opacity modifiers work:
+ *   color: rgb(var(--text-1) / 0.6)
+ */
+
+:root,
+[data-theme="ink"],
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --surface-0: 17 17 20;
+  --surface-1: 24 24 28;
+  --surface-2: 32 32 37;
+  --surface-3: 41 41 48;
+  --text-1: 245 243 239;
+  --text-2: 190 188 196;
+  --text-3: 142 140 152;
+  --border: 54 53 62;
+  --border-strong: 122 121 134;
+
+  --warn: 232 180 90;
+  --danger: 242 122 122;
+  --danger-fg: 28 12 12;
+  --info: 127 178 240;
+
+  /* Variant A: Ink and Sage */
+  --accent-a: 75 214 160;
+  --accent-a-fg: 10 20 15;
+  /* Variant B: Graphite and Amber */
+  --accent-b: 232 163 61;
+  --accent-b-fg: 22 14 4;
+
+  --status-draft: 142 140 152;
+  --status-planned: 127 178 240;
+  --status-awaiting-approval: 232 180 90;
+  --status-running: 75 214 160;
+  --status-needs-review: 190 160 240;
+  --status-done: 75 214 160;
+  --status-failed: 242 122 122;
+  --status-cancelled: 142 140 152;
+
+  --risk-t0: 142 140 152;
+  --risk-t1: 127 178 240;
+  --risk-t2: 232 180 90;
+  --risk-t3: 242 122 122;
+
+  --trust-l0: 242 122 122;
+  --trust-l1: 232 180 90;
+  --trust-l2: 190 188 196;
+  --trust-l3: 75 214 160;
+
+  --data-p0: 75 214 160;
+  --data-p1: 232 180 90;
+  --data-p2: 242 122 122;
+}
+
+[data-theme="paper"],
+[data-theme="light"] {
+  color-scheme: light;
+
+  --surface-0: 248 246 241;
+  --surface-1: 255 253 248;
+  --surface-2: 239 235 226;
+  --surface-3: 228 223 211;
+  --text-1: 29 28 32;
+  --text-2: 74 72 81;
+  --text-3: 94 91 104;
+  --border: 217 211 199;
+  --border-strong: 130 122 108;
+
+  --warn: 138 90 12;
+  --danger: 178 48 48;
+  --danger-fg: 255 253 248;
+  --info: 40 100 190;
+
+  /* Variant A: Ink and Sage */
+  --accent-a: 34 121 79;
+  --accent-a-fg: 248 246 241;
+  /* Variant B: Graphite and Amber */
+  --accent-b: 154 91 18;
+  --accent-b-fg: 255 253 248;
+
+  --status-draft: 94 91 104;
+  --status-planned: 40 100 190;
+  --status-awaiting-approval: 138 90 12;
+  --status-running: 34 121 79;
+  --status-needs-review: 105 72 165;
+  --status-done: 34 121 79;
+  --status-failed: 178 48 48;
+  --status-cancelled: 94 91 104;
+
+  --risk-t0: 94 91 104;
+  --risk-t1: 40 100 190;
+  --risk-t2: 138 90 12;
+  --risk-t3: 178 48 48;
+
+  --trust-l0: 178 48 48;
+  --trust-l1: 138 90 12;
+  --trust-l2: 74 72 81;
+  --trust-l3: 34 121 79;
+
+  --data-p0: 34 121 79;
+  --data-p1: 138 90 12;
+  --data-p2: 178 48 48;
+}
+
+/* Accent variants on the same token set. Variant A is the default. */
+:root,
+[data-theme] {
+  --accent: var(--accent-a);
+  --accent-fg: var(--accent-a-fg);
+}
+
+[data-accent="b"] {
+  --accent: var(--accent-b);
+  --accent-fg: var(--accent-b-fg);
+}
+
+/* Composed colors. CSS outside this file uses var(--color-*) only. */
+:root,
+[data-theme] {
+  --color-surface-0: rgb(var(--surface-0));
+  --color-surface-1: rgb(var(--surface-1));
+  --color-surface-2: rgb(var(--surface-2));
+  --color-surface-3: rgb(var(--surface-3));
+  --color-text-1: rgb(var(--text-1));
+  --color-text-2: rgb(var(--text-2));
+  --color-text-3: rgb(var(--text-3));
+  --color-border: rgb(var(--border));
+  --color-border-strong: rgb(var(--border-strong));
+  --color-accent: rgb(var(--accent));
+  --color-accent-fg: rgb(var(--accent-fg));
+  --color-danger: rgb(var(--danger));
+  --color-focus-ring: rgb(var(--focus-ring));
+  --focus-ring: var(--accent);
+
+  --radius: 0.75rem;
+  --radius-sm: 0.5rem;
+  --radius-lg: 1rem;
+
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+
+  --breakpoint: 1024px;
+  --space-base: 0.25rem;
+
+  --type-display: clamp(2rem, 4vw, 3rem);
+  --type-h1: 1.75rem;
+  --type-h2: 1.25rem;
+  --type-body: 0.875rem;
+  --type-small: 0.75rem;
+  --type-caption: 0.6875rem;
+}
