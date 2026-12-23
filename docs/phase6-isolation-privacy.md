@@ -46,12 +46,19 @@ addresses and metadata addresses are denied.
 
 ### Credential broker
 
-The sandbox calls a Buddy-owned proxy. The proxy checks the provider, the exact
-provider host, the data class and the daily budget (`checkProviderBroker`),
-then injects the key header (`Authorization` for Groq, `x-goog-api-key` for
-Google). The key never enters the sandbox. The sandbox environment is built
-from an allowlist (`buildSandboxEnv`), so an environment dump has no provider
-key or database secret.
+The sandbox calls a Buddy-owned proxy route, `POST /api/buddy/broker`, with a
+broker token (`BUDDY_BROKER_TOKEN`), not a provider key. The route reads the
+kill switch, daily budget and today's spend from the database, then calls
+`checkProviderBroker` to check the provider, the exact provider host, the data
+class and the budget. The provider key is read from server env
+(`GROQ_API_KEY` / `GOOGLE_AI_API_KEY`) and injected as the header
+(`Authorization` for Groq, `x-goog-api-key` for Google). The response is
+scrubbed for the key before it returns to the sandbox. The sandbox environment
+is built from an allowlist (`buildSandboxEnv`), so an environment dump has no
+provider key or database secret.
+
+Set `BUDDY_BROKER_TOKEN` as a long random value in Vercel and in the sandbox
+env. It only allows broker calls and never grants provider keys.
 
 ### Control-plane push
 
@@ -93,8 +100,8 @@ local model, and the P2 vault is readable only by runs that use local models.
    (`supabase db push` or the SQL editor) and run the two verification queries.
 2. Enable Vercel Sandbox on the project and add the `@vercel/sandbox` SDK when
    the runner adapter is built.
-3. Deploy the Buddy-owned credential proxy with the provider keys set on the
-   server only (not in the sandbox). Set the Vercel Sandbox firewall policy from
-   `sandboxRunPlan()`.
+3. Set `BUDDY_BROKER_TOKEN`, `GROQ_API_KEY` and `GOOGLE_AI_API_KEY` in Vercel
+   (server only). Allow the app host in the sandbox egress allowlist so the
+   sandbox can reach `/api/buddy/broker`.
 4. Set up Buddy Node on the home machine with Codex or Claude Code plan sign-in
    and Ollama. Then run the four live gate checks above.
