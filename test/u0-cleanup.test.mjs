@@ -42,13 +42,7 @@ test('U0 removes window.prompt and states why project creation is disabled', () 
   assert.match(app, /title="Creating a project from the UI is queued for U5\."/)
 })
 
-test('U0 keeps a read-only CI workflow for tests, gate and build', () => {
-  const ci = fs.readFileSync('.github/workflows/ci.yml', 'utf8')
-  assert.match(ci, /permissions:\n  contents: read/)
-  assert.match(ci, /persist-credentials: false/)
-  assert.match(ci, /npm ci/)
-  assert.match(ci, /npm test/)
-  assert.match(ci, /npm run gate:regression/)
-  assert.match(ci, /npm run build/)
-  assert.doesNotMatch(ci, /pull_request_target/)
+test('U0 uses one local check command and no GitHub workflow', () => {
+  assert.equal(fs.existsSync('.github/workflows'), false)
+  assert.equal(pkg.scripts.ci, 'npm test && npm run gate:regression && npm run build')
 })

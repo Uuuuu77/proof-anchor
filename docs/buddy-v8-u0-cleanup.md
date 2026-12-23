@@ -2,8 +2,8 @@
 
 Status: DONE_WITH_CONCERNS. Offline checks pass. The Vercel preview is Ready and
 returns HTTP 200 on `/` and `/sign-in`. Production still needs John's merge check.
-The CI concern from the first review is now closed: a read-only GitHub Actions
-workflow runs on pull requests and on `main`.
+Open concern: no automated CI runs on pull requests. GitHub Actions is blocked on
+this account by a billing lock, so the workflow was removed (see CI below).
 
 Branch: `buddy-v8-u0-cleanup`. Base: `main` `02bd476`. The branch now includes
 `main` `aa05179` (see Merge below).
@@ -28,14 +28,11 @@ Branch: `buddy-v8-u0-cleanup`. Base: `main` `02bd476`. The branch now includes
 - Removed the `window.prompt` project create flow. The "New project" row is now
   disabled with the reason "Coming in U5". The replacement sheet is queued for
   U5. The `POST /api/workspace/projects` route is unchanged.
-- Added `.github/workflows/ci.yml`: on pull requests and pushes to `main`, it runs
-  `npm ci`, `npm test`, `npm run gate:regression` and `npm run build` on Node 22.
-  It uses only official open-source actions (`actions/checkout`, `actions/setup-node`),
-  has `contents: read` permission, turns off persisted git credentials, uses no
-  secrets, has no `pull_request_target`, and cancels stale runs. Public-repo
-  GitHub Actions minutes are free. This is a T3 path, so John must review it.
-- Added `test/u0-cleanup.test.mjs` to keep these removals and the CI workflow in
+- Added `npm run ci`: it runs `npm test`, `npm run gate:regression` and
+  `npm run build`. It works on any machine or CI runner and needs no account.
+- Added `test/u0-cleanup.test.mjs` to keep these removals and the `ci` script in
   place.
+- No T3 paths are touched by this PR.
 
 ## Merge with `main`
 
@@ -49,7 +46,8 @@ Resolution:
   `vite` bump no longer applies because U0 removed Vite.
 - `package-lock.json`: started from `main`'s lockfile, then ran
   `npm install --package-lock-only`. The lock keeps `sharp` 0.35.6 and has no
-  `vite`, `recharts`, `jspdf` or `react-router-dom` entries.
+  `vite`, `recharts`, `jspdf` or `react-router-dom` entries. The lock root
+  dependency lists match `package.json`.
 
 ## Dead-file proof
 
@@ -75,29 +73,47 @@ had no importer and a missing package, so it was deleted too.
 | `npm test` | Pass: 135 tests, 135 pass, 0 fail. |
 | `npm run build` | Pass. |
 | `npm run gate:regression` | Pass: 20/20 golden tasks. |
+| `npm run ci` | Pass (runs the three checks above in one command). |
 | First-load JS on `/` before | 746,527 bytes uncompressed (`.next/diagnostics/route-bundle-stats.json`). |
 | First-load JS on `/` after | 746,101 bytes uncompressed. Change: -426 bytes. |
 | First-load JS on `/sign-in` | 719,563 bytes before and after (unchanged). |
 | Vercel preview loads | Vercel preview is Ready. `/` returns HTTP 200 (615,848 bytes) and `/sign-in` returns HTTP 200 (616,233 bytes). Re-check after the merge commit. |
 | `npm audit` | 16 vulnerabilities: 4 moderate, 10 high, 2 critical. Reported only. No upgrades in this PR. |
+| `npm run lint` | Fails with 2 pre-existing errors (`no-control-regex`) in `src/lib/policy/egress.ts` and its copy in `supabase/functions/buddy-chat/policy/egress.ts`. Both are T3 paths and were not changed. |
 
-## CI run result
+## CI
 
-The workflow is valid and starts on PR #34, but the job does not run. The check
-run annotation for `8bf137a` says: "The job was not started because your account
-is locked due to a billing issue." Public-repo Actions minutes are free, but
-GitHub still blocks runs while the account is locked. John must fix the GitHub
-billing setting (Account settings, Billing) before any Actions job can run. The
-same checks were run locally and pass: `npm ci`, `npm test` (135 pass),
-`npm run gate:regression` (20/20) and `npm run build`.
+A read-only GitHub Actions workflow was added, then removed. It started on
+PR #34, but the job did not run. GitHub reported: "The job was not started
+because your account is locked due to a billing issue." GitHub Actions is not
+usable on this account as it stands.
+
+`npm run ci` is the single check command for now:
+
+```bash
+npm ci && npm run ci
+```
+
+No hosted CI is connected. Free options for this public repo, when John wants
+to connect one:
+
+- Cirrus CI: free for public repositories, Linux containers included. Needs
+  the Cirrus CI GitHub App and a `.cirrus.yml` file.
+- AppVeyor: free plan for open-source projects. Needs an AppVeyor account and a
+  `.appveyor.yml` file.
+- Woodpecker CI: fully open source, self-hosted on John's own server.
+- Jenkins: open source, self-hosted.
+
+No config file is added for a service that is not connected. GitHub workflows
+will not be used again.
 
 ## What needs John
 
-1. Review the full PR, including the T3 file `.github/workflows/ci.yml`.
-2. Fix the GitHub billing lock so the CI job can start. Re-run the `CI` check.
-3. Merge the PR.
-4. Confirm production loads on https://proof-anchor.vercel.app after merge, and
-   that the CI job passes on `main`.
+1. Review the full PR.
+2. Merge the PR.
+3. Confirm production loads on https://proof-anchor.vercel.app after merge.
+4. Optional: pick a free CI service and connect it. The only command it needs to
+   run is `npm ci && npm run ci`.
 5. At the U1 gate, pick theme Variant A or B.
 
 The other decisions use the defaults in the plan: Variant A, Bearer-token API

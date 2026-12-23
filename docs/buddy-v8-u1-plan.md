@@ -22,8 +22,7 @@ code (the local version may differ from older knowledge):
 - `01-app/03-api-reference/03-file-conventions/01-metadata/app-icons.md` for
   `icon.svg` and `apple-icon.png`.
 - `01-app/02-guides/content-security-policy.md` for CSP options.
-- `01-app/01-getting-started/04-css.md` (or the CSS guide present) for global
-  CSS imports.
+- `01-app/01-getting-started/11-css.md` for global CSS imports.
 
 ## Current state to replace
 
@@ -80,23 +79,24 @@ code (the local version may differ from older knowledge):
 - Remove the Google `@import` from `src/index.css`.
 
 Note: `next/font/google` fetches fonts at build time, so builds need network.
-That is true for Vercel and GitHub Actions.
+That is true for Vercel and any CI runner.
 
 ### 3. Brand mark
 
 - Add `BuddyMark` (for example `src/components/brand/BuddyMark.tsx`) as an
   inline SVG with the B converted to outline paths. No font dependency, no
   `<text>`.
-- Use it in the AppShell sidebar, `/sign-in` and loading states. Keep
-  `public/favicon.svg` out of the component tree; icons are item 4.
+- Use it in the AppShell sidebar, `/sign-in` and loading states.
+- Delete `public/favicon.svg` when the old `src/App.tsx` goes. The tab icon is
+  `src/app/icon.svg` (item 4).
 - The sign-in page is a T3 path (`src/app/sign-in/**`). Keep changes there to
   the minimum (mark and token classes) so John can review them easily.
 
 ### 4. Icons, manifest and viewport
 
-- Source icon: `src/app/icon.svg` and `public/icons/icon.svg` (same artwork as
-  the mark).
-- Generate PNGs from the SVG with a committed `scripts/build-icons.mjs`:
+- One icon source: `src/app/icon.svg` (the same B as the mark).
+- Generate PNGs from that SVG with a committed `scripts/build-icons.mjs` that
+  reads `src/app/icon.svg`:
   - `src/app/apple-icon.png` (180)
   - `public/icons/icon-192.png`
   - `public/icons/icon-512.png`
@@ -121,8 +121,7 @@ That is true for Vercel and GitHub Actions.
     `library/page.tsx`, `settings/page.tsx`: each renders the shared
     `EmptyState` with the phase that will fill it (U2, U3, U4, U5, U6). No fake
     data, no placeholder counts.
-  - `loading.tsx` and `error.tsx` per the needed segments, plus root
-    `src/app/not-found.tsx`.
+  - `loading.tsx` and `error.tsx` in `(app)`, plus root `src/app/not-found.tsx`.
 - `src/app/page.tsx` redirects to `/today` (server `redirect()`).
 - Delete `src/app/page-client.tsx` and the old `src/App.tsx` once nothing
   imports them. **Move `test/chat-ui.test.mjs` assertions on purpose** to the
@@ -158,16 +157,15 @@ That is true for Vercel and GitHub Actions.
 
 ### 7. `/design` page
 
-- Protected route under `(app)/design/page.tsx` (not a seventh destination in
-  the main nav; reachable by URL and the command palette in dev/tools? keep it
-  out of main nav).
+- Protected route under `(app)/design/page.tsx`, not in the main nav. It is
+  reachable by URL.
 - Renders every U1 component in default, loading, empty, error and disabled
   states, in both `ink` and `paper`, and both variants A and B:
-  tokens swatches, type scale, BuddyMark, buttons, Input, Textarea, Select,
+  token swatches, type scale, BuddyMark, Button, Input, Textarea, Select,
   badges for risk, trust, data class and the eight task statuses, StatusChip,
-  EmptyState, ErrorState, skeletons, ConfirmSheet shell.
+  EmptyState, ErrorState and skeletons.
 - Later phases add their components (TaskCard, ApprovalCard, ArtifactView,
-  Timeline, DiffSummary, Composer, NodeCard, etc.) to this page.
+  Timeline, DiffSummary, Composer, NodeCard, ConfirmSheet, etc.) to this page.
 - It is the visual QA surface for the gate screenshots.
 
 ### 8. Lint tests
@@ -185,7 +183,12 @@ That is true for Vercel and GitHub Actions.
     icon exist.
 - Add the same raw input rule to `eslint.config.js` with `no-restricted-syntax`
   for `JSXOpeningElement` names `input` and `textarea` outside the UI folder, so
-  editors catch it too. The node test is the CI gate.
+  editors catch it too. The node test runs in `npm test`.
+- Lint baseline today: `npm run lint` fails with 2 pre-existing
+  `no-control-regex` errors in `src/lib/policy/egress.ts` and its copy in
+  `supabase/functions/buddy-chat/policy/egress.ts`. Both are T3 and stay out of
+  U1. Check the new raw input rule on changed files with `npx eslint <files>`.
+  Do not claim `npm run lint` passes until a separate T3 change fixes those 2.
 - `test/chat-ui.test.mjs` reads `src/App.tsx` as text. When that file moves or
   goes away, the test moves its assertions to the new file in the same commit.
 
@@ -200,8 +203,7 @@ That is true for Vercel and GitHub Actions.
   - `X-Content-Type-Options: nosniff`
   - `Referrer-Policy: strict-origin-when-cross-origin`
   - `Permissions-Policy: camera=(), microphone=(), geolocation=()`
-  - `X-Frame-Options: DENY` (or rely on `frame-ancestors 'none'`; Next docs
-    prefer the CSP directive).
+  Use `frame-ancestors 'none'` for clickjacking; do not add `X-Frame-Options`.
 - Keep it report-only in U1. Enforcing CSP needs a nonce in `src/proxy.ts`, which
   is also T3 and a separate change. Confirm the header names and matcher in the
   Next CSP guide.
@@ -209,10 +211,11 @@ That is true for Vercel and GitHub Actions.
 
 ## Tests and checks to run
 
-- `npm test` (includes new U1 tests and the contrast check).
-- `npm run build`.
-- `npm run gate:regression` (must still pass 20/20).
-- `npm run lint` (must fail on a test raw `<input>` and pass on the tree).
+- `npm ci && npm run ci` (runs tests, the regression gate and the build).
+- `npm test` includes the new U1 tests and the contrast check.
+- `npm run gate:regression` must still pass 20/20.
+- `npx eslint <changed files>` must reject a test raw `<input>` and pass on the
+  U1 files. The full `npm run lint` has 2 pre-existing T3 errors (see item 8).
 - Report first-load JS for `/today`, `/chat` and `/design` before and after.
 - Confirm Vercel preview loads `/sign-in`, `/today` and `/design` (sign-in
   required for `/design`).
@@ -232,11 +235,12 @@ That is true for Vercel and GitHub Actions.
    (mark and tokens only), and any change to `src/proxy.ts` (none planned).
 7. Confirm production loads after merge, then U2 starts.
 
-## What CI cannot check
+## What automated checks cannot cover
 
-- Lighthouse, Android install prompt and the production tab icon need a browser
-  or a phone, so they stay with John.
-- CI runs `npm test`, `npm run gate:regression` and `npm run build` only.
+- `npm run ci` runs `npm test`, `npm run gate:regression` and `npm run build`.
+  No hosted CI is connected; GitHub workflows are not used.
+- Lighthouse, the Android install prompt and the production tab icon need a
+  browser or a phone, so they stay with John.
 
 ## Restart list
 
