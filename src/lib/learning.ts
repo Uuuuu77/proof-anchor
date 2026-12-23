@@ -4,10 +4,8 @@
 export type TaskOutcome = 'merged_clean' | 'merged_with_edits' | 'rejected'
 
 export type TaskRun = {
-  id?: string
   kind: string
   outcome: TaskOutcome
-  editSize?: number
   costUsd?: number
   durationMinutes?: number
   nudges?: number
@@ -31,7 +29,7 @@ const round = (value: number) => Math.round(value * 10000) / 10000
 // The caller supplies the `updated` date so this function stays pure.
 export function proposeSkills(runs: TaskRun[], updated: string): SkillProposal[] {
   const list = Array.isArray(runs) ? runs : []
-  const stamp = String(updated ?? '').trim()
+  const stamp = updated.trim()
   const counts = new Map<string, number>()
   for (const run of list) {
     const kind = typeof run?.kind === 'string' ? run.kind.trim() : ''
@@ -95,9 +93,7 @@ export function buildWeeklyDigest(runs: TaskRun[]): LearningDigest {
     : `${total} task outcome(s): ${mergedClean} merged clean, ${mergedWithEdits} merged with edits, ${rejected} rejected.`
 
   const reworkedKinds = [...new Set(
-    list
-      .filter((run) => run.outcome !== 'merged_clean' && typeof run.kind === 'string' && run.kind.trim())
-      .map((run) => run.kind.trim()),
+    list.filter((run) => run.outcome !== 'merged_clean' && run.kind.trim()).map((run) => run.kind.trim()),
   )].sort()
   const proposedAgentsChanges = reworkedKinds.map(
     (kind) => `- For "${kind}" tasks, restate the acceptance criteria and touched paths before the run.`,
