@@ -101,16 +101,6 @@ function App() {
     finally { setBusy(false) }
   }
 
-  async function createProject() {
-    const name = window.prompt('Project name')?.trim()
-    if (!name) return
-    const description = window.prompt('Short description')?.trim() ?? ''
-    const { data } = await supabase.auth.getSession()
-    if (!data.session) return
-    const response = await fetch('/api/workspace/projects', { method: 'POST', headers: { Authorization: `Bearer ${data.session.access_token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ name, description }) })
-    if (response.ok) { const row = await response.json(); const next = { ...row, meta: row.description }; setProjects((current) => [...current, next]); setProject(next); setProjectOpen(false) }
-  }
-
   async function loadContent(nextProject = project) {
     const { data } = await supabase.auth.getSession(); if (!data.session) return
     const response = await fetch(`/api/workspace/content?projectId=${nextProject.id ?? ''}`, { headers: { Authorization: `Bearer ${data.session.access_token}` } })
@@ -190,7 +180,7 @@ function App() {
     <aside className={`sidebar ${sidebarOpen ? 'is-open' : ''}`}>
       <div className="sidebar-brand"><div className="brand-mark"><img src="/favicon.svg" alt="Buddy" /></div><div><strong>buddy</strong><small>personal operating system</small></div><button className="close-sidebar" onClick={() => setSidebarOpen(false)} aria-label="Close navigation"><PanelLeftClose size={18} /></button></div>
       <div className="workspace-label">WORKSPACE <span>PRIVATE</span></div>
-      <div className="project-picker"><button onClick={() => setProjectOpen(!projectOpen)}><span className="project-dot" /> <span><b>{project.name}</b><small>{project.meta}</small></span><ChevronDown size={16} /></button>{projectOpen && <div className="project-menu">{projectsLoading ? <div className="project-loading">Loading projects…</div> : projects.map((item) => <button key={item.name} onClick={() => { setProject(item); loadContent(item); setProjectOpen(false); setSidebarOpen(false) }}><span className="project-dot" /><span><b>{item.name}</b><small>{item.meta}</small></span>{item.name === project.name && <CheckCircle2 size={15} />}</button>)}<button className="disabled-row" onClick={createProject}><Plus size={15} /> New project <small>Create in Postgres</small></button></div>}</div>
+      <div className="project-picker"><button onClick={() => setProjectOpen(!projectOpen)}><span className="project-dot" /> <span><b>{project.name}</b><small>{project.meta}</small></span><ChevronDown size={16} /></button>{projectOpen && <div className="project-menu">{projectsLoading ? <div className="project-loading">Loading projects…</div> : projects.map((item) => <button key={item.name} onClick={() => { setProject(item); loadContent(item); setProjectOpen(false); setSidebarOpen(false) }}><span className="project-dot" /><span><b>{item.name}</b><small>{item.meta}</small></span>{item.name === project.name && <CheckCircle2 size={15} />}</button>)}<button className="disabled-row" disabled title="Creating a project from the UI is queued for U5."><Plus size={15} /> New project <small>Coming in U5</small></button></div>}</div>
       <nav className="side-nav" aria-label="Workspace navigation">{navItems.filter((item) => item.modes.includes(mode)).map(({ label, icon: Icon, surface: target, enabled, hint }) => <button key={label} className={`nav-item ${surface === target ? 'active' : ''} ${!enabled ? 'disabled' : ''}`} onClick={() => enabled && setSurface(target)} disabled={!enabled} title={!enabled ? hint : undefined}><Icon size={18} /><span>{label}</span>{!enabled && <small>{hint}</small>}</button>)}</nav>
       <div className="sidebar-footer"><div className="connection-state"><span className="pulse" /><span><b>Workspace online</b><small>Authenticated session protected</small></span></div><button className="profile" onClick={() => void signOut()} aria-label="Sign out"><span>JN</span><span><b>John Njuguna</b><small>Owner</small></span><LogOut size={16} /></button></div>
     </aside>

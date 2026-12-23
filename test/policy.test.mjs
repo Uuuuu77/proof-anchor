@@ -25,7 +25,7 @@ const riskCases = [
   { name: 'tsconfig', files: ['tsconfig.json'], tier: 'T2' },
   { name: 'tailwind config', files: ['tailwind.config.ts'], tier: 'T2' },
   { name: 'api contract', files: ['src/app/api/buddy/chat/route.ts'], tier: 'T2' },
-  { name: 'database helper', files: ['src/lib/server/db.ts'], tier: 'T2' },
+  { name: 'server route helper', files: ['src/lib/server/runner.ts'], tier: 'T2' },
   { name: 'seed script', files: ['scripts/seed-buds.mjs'], tier: 'T2' },
   { name: 'highest tier wins', files: ['package.json', 'src/App.tsx'], tier: 'T2' },
   { name: 'docs plus app code is T1', files: ['README.md', 'src/App.tsx'], tier: 'T1' },
