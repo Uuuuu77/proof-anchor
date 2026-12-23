@@ -78,6 +78,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         <p className="eyebrow">BUDDY / ACCESS RESTRICTED</p>
         <h1>Not authorized.</h1>
         <p className="auth-copy">This account is signed in, but it is not on the approved Buddy workspace allowlist.</p>
+        {error && <p className="auth-error" role="alert">{error}</p>}
         <button className="oauth-button" onClick={() => void handleSignOut()} disabled={busy}>Sign out</button>
       </div>
     </main>
