@@ -83,9 +83,9 @@ from the icon, and a contrast failure. The same raw field rule is in
 | `npm run build` | Pass. All six destinations, `/design`, `/manifest.webmanifest`, `/icon.svg` and `/apple-icon.png` build. |
 | `node scripts/check-contrast.mjs` | Pass: 140/140 pairs meet WCAG AA in both themes and both variants. |
 | `npm run lint` | Fails with the same 2 pre-existing `no-control-regex` errors in `src/lib/policy/egress.ts` and its Supabase copy. Both are T3 and untouched. No new errors. |
-| First-load JS, `/today` | 861,753 bytes uncompressed. Before (U0 `/`): 746,101. Change: +115,652. |
-| First-load JS, `/chat` | 861,753 bytes uncompressed (same shell). |
-| First-load JS, `/design` | 894,948 bytes uncompressed. |
+| First-load JS, `/today` | 524,472 bytes uncompressed. Before (U0 `/`): 746,101. Change: -221,629. |
+| First-load JS, `/chat` | 524,472 bytes uncompressed (same shell). |
+| First-load JS, `/design` | 610,012 bytes uncompressed. |
 | Dev server, `/` | 307 to `/sign-in`. |
 | Dev server, `/sign-in` | 200. |
 | Dev server, `/icon.svg` | 200. |
@@ -105,9 +105,9 @@ browser, so its layout and the `/design` states are unverified visually.
 2. **Two interim screens go quiet until their phases.** The trace review surface
    returns with Work in U3, and the kill-switch toggle returns with Settings in
    U6. Their APIs are unchanged and still tested.
-3. **First-load JS grew by about 116 KB on the shell.** The Radix dropdown,
-   `next-themes` and the icon set add to the old single screen. The command
-   palette already loads on demand. It is still under 900 KB uncompressed.
+3. **First-load JS is now 524 KB on the shell**, down from 862 KB. The Supabase
+   client and the Radix dropdown are loaded on demand. The command palette already
+   loads on demand. It is below the U0 baseline of 746 KB.
 
 ## T3 files touched
 

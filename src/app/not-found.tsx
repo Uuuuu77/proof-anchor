@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { BuddyMark } from '@/components/brand/BuddyMark'
-import { Button } from '@/components/ui/button'
+import { buttonVariants } from '@/components/ui/button'
 
 export default function NotFound() {
   return (
@@ -12,9 +12,9 @@ export default function NotFound() {
         <p className="eyebrow">Buddy</p>
         <h1 className="text-2xl">Page not found</h1>
         <p className="text-sm text-text-2">This address does not match a Buddy screen.</p>
-        <Button asChild variant="outline">
-          <Link href="/today">Go to Today</Link>
-        </Button>
+        <Link href="/today" className={buttonVariants({ variant: 'outline' })}>
+          Go to Today
+        </Link>
       </section>
     </main>
   )

@@ -8,14 +8,6 @@ import { LogOut, Search } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { BuddyMark } from '@/components/brand/BuddyMark'
 import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
 import { DESTINATIONS } from '@/components/shell/destinations'
 import { KillSwitchChip } from '@/components/shell/KillSwitchChip'
 import { NodeChip } from '@/components/shell/NodeChip'
@@ -84,27 +76,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <KillSwitchChip />
             <NodeChip />
           </div>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                className="flex w-full items-center gap-2.5 rounded-sm px-2 py-2 text-left text-text-1 transition-colors duration-fast hover:bg-surface-2"
-              >
-                <span className="grid h-8 w-8 place-items-center rounded-sm bg-surface-3 text-[10px] font-bold">JN</span>
-                <span className="min-w-0">
-                  <span className="block truncate text-[12px]">John Njuguna</span>
-                  <span className="block text-[10px] text-text-3">Owner</span>
-                </span>
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-52">
-              <DropdownMenuLabel>Account</DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => void signOut()}>
-                <LogOut size={14} className="mr-2" /> Sign out
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <button
+            type="button"
+            onClick={() => void signOut()}
+            className="flex w-full items-center gap-2.5 rounded-sm px-2 py-2 text-left text-text-1 transition-colors duration-fast hover:bg-surface-2"
+          >
+            <span className="grid h-8 w-8 place-items-center rounded-sm bg-surface-3 text-[10px] font-bold">JN</span>
+            <span className="min-w-0">
+              <span className="block truncate text-[12px]">John Njuguna</span>
+              <span className="block text-[10px] text-text-3">Owner · Sign out</span>
+            </span>
+            <LogOut size={14} className="ml-auto text-text-3" />
+          </button>
         </div>
       </aside>
 

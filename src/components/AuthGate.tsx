@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react'
 import { Github, Loader2, LockKeyhole } from 'lucide-react'
-import { supabase } from '@/integrations/supabase/client'
 import { useAuth } from '@/hooks/useAuth'
 
 export default function AuthGate({ children }: { children: React.ReactNode }) {
@@ -27,6 +26,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   const signInWith = async (provider: 'google' | 'github') => {
     setBusy(true)
     setError('')
+    const { supabase } = await import('@/integrations/supabase/client')
     const result = await supabase.auth.signInWithOAuth({
       provider,
       options: { redirectTo: `${window.location.origin}/auth/callback` },
@@ -46,7 +46,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         <p className="eyebrow">BUDDY / ACCESS RESTRICTED</p>
         <h1>Not authorized.</h1>
         <p className="auth-copy">This account is signed in, but it is not on the approved Buddy workspace allowlist.</p>
-        <button className="oauth-button" onClick={() => supabase.auth.signOut()}>Sign out</button>
+        <button className="oauth-button" onClick={() => { import('@/integrations/supabase/client').then(({ supabase }) => supabase.auth.signOut()) }}>Sign out</button>
       </div>
     </main>
   )

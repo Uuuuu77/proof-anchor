@@ -2,7 +2,6 @@
 
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
 import type { Session, User } from "@supabase/supabase-js";
-import { supabase } from "@/integrations/supabase/client";
 
 interface AuthContextValue {
   session: Session | null;
@@ -18,22 +17,34 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // Set up listener FIRST
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, s) => {
-      setSession(s);
-      setLoading(false);
+    let active = true;
+    let subscription: { unsubscribe: () => void } | null = null;
+
+    import("@/integrations/supabase/client").then(({ supabase }) => {
+      if (!active) return;
+      const result = supabase.auth.onAuthStateChange((_event, s) => {
+        setSession(s);
+        setLoading(false);
+      });
+      subscription = result.data.subscription;
+
+      supabase.auth.getSession().then(({ data: { session: s } }) => {
+        if (!active) return;
+        setSession(s);
+        setLoading(false);
+      });
+    }).catch(() => {
+      if (active) setLoading(false);
     });
 
-    // THEN check existing session
-    supabase.auth.getSession().then(({ data: { session: s } }) => {
-      setSession(s);
-      setLoading(false);
-    });
-
-    return () => subscription.unsubscribe();
+    return () => {
+      active = false;
+      subscription?.unsubscribe();
+    };
   }, []);
 
   const signOut = async () => {
+    const { supabase } = await import("@/integrations/supabase/client");
     await supabase.auth.signOut();
   };
 
