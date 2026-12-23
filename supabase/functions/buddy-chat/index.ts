@@ -36,15 +36,17 @@ async function restGet<T>(path: string): Promise<T | null> {
   }
 }
 
-async function restInsert(table: string, row: Record<string, unknown>): Promise<void> {
+async function restInsert(table: string, row: Record<string, unknown>): Promise<boolean> {
   try {
-    await fetch(restUrl(table), {
+    const response = await fetch(restUrl(table), {
       method: 'POST',
       headers: { apikey: serviceKey(), Authorization: `Bearer ${serviceKey()}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
       body: JSON.stringify(row),
     })
+    return response.ok
   } catch {
-    // Audit writes are best effort here. They must never leak provider details or block the reply.
+    // Audit writes are best effort. Model call spend is checked by the caller.
+    return false
   }
 }
 
@@ -102,8 +104,8 @@ async function spentToday(ownerId: string, timeZone: string): Promise<number> {
   return rows.reduce((sum, row) => sum + Number(row.cost_usd ?? 0), 0)
 }
 
-async function logEvent(ownerId: string, eventType: string, payload: Record<string, unknown>, costUsd = 0) {
-  await restInsert('buddy_task_events', { owner_id: ownerId, event_type: eventType, payload, cost_usd: costUsd })
+async function logEvent(ownerId: string, eventType: string, payload: Record<string, unknown>, costUsd = 0): Promise<boolean> {
+  return restInsert('buddy_task_events', { owner_id: ownerId, event_type: eventType, payload, cost_usd: costUsd })
 }
 
 async function logAction(ownerId: string, actionType: string, detail: Record<string, unknown>) {
@@ -174,7 +176,10 @@ serve(async (request) => {
       try {
         const result = await callTextProvider(current, prompt)
         const fallbackFrom = index > 0 ? chain[0] : null
-        await logEvent(user.id, 'model_call', { requested_provider: provider, used_provider: current, model: result.model, fallback_from: fallbackFrom }, ESTIMATED_CALL_USD)
+        const recorded = await logEvent(user.id, 'model_call', { requested_provider: provider, used_provider: current, model: result.model, fallback_from: fallbackFrom }, ESTIMATED_CALL_USD)
+        // Fail closed: if spend is not recorded, do not return the reply, so the
+        // daily budget cannot be bypassed by a failed ledger write.
+        if (!recorded) return json({ error: 'Spend could not be recorded.' }, 503)
         return json({ ...result, provider: current, fallback_from: fallbackFrom })
       } catch (error) {
         lastError = error instanceof Error ? error.message : 'Provider request failed.'

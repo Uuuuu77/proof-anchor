@@ -50,6 +50,7 @@ function stubFetch(state) {
     if (href.includes('generativelanguage.googleapis.com')) return state.google ? state.google() : json({ error: { message: 'google down' } }, 500)
     if (href.includes('/rest/v1/buddy_task_events')) {
       if ((init.method ?? 'GET') === 'GET') return json(state.events ?? [])
+      if (state.failEventInsert) return new Response('', { status: 500 })
       return new Response('', { status: 201 })
     }
     if (href.includes('/rest/v1/buddy_actions')) return new Response('', { status: 201 })
@@ -131,6 +132,19 @@ test('a failed Groq call falls back to Google and logs the failure', async () =>
   const events = inserts(calls, 'buddy_task_events').map((call) => call.body)
   assert.ok(events.some((event) => event.event_type === 'model_error' && event.payload.provider === 'groq'))
   assert.ok(events.some((event) => event.event_type === 'model_call' && event.payload.used_provider === 'google' && event.payload.fallback_from === 'groq'))
+})
+
+test('a failed model_call spend write fails closed with 503 and no reply', async () => {
+  const calls = stubFetch({
+    failEventInsert: true,
+    groq: () => json({ choices: [{ message: { content: 'secret answer' } }] }),
+  })
+  const response = await handler(request())
+  assert.equal(response.status, 503)
+  const body = await response.json()
+  assert.match(body.error, /spend/i)
+  assert.equal(JSON.stringify(body).includes('secret answer'), false, 'reply must not return when spend is not recorded')
+  assert.equal(inserts(calls, 'buddy_task_events').length > 0, true, 'gateway must attempt the spend write')
 })
 
 test('a provider outside the Bud allowlist is rejected with 403 and no model call', async () => {
