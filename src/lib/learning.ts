@@ -28,9 +28,10 @@ function slugify(value: string): string {
 const round = (value: number) => Math.round(value * 10000) / 10000
 
 // Skillify: when the same task kind has run at least twice, propose a skill file.
-export function proposeSkills(runs: TaskRun[], options: { updated?: string } = {}): SkillProposal[] {
+// The caller supplies the `updated` date so this function stays pure.
+export function proposeSkills(runs: TaskRun[], updated: string): SkillProposal[] {
   const list = Array.isArray(runs) ? runs : []
-  const updated = options.updated ?? new Date().toISOString().slice(0, 10)
+  const stamp = String(updated ?? '').trim()
   const counts = new Map<string, number>()
   for (const run of list) {
     const kind = typeof run?.kind === 'string' ? run.kind.trim() : ''
@@ -48,7 +49,7 @@ export function proposeSkills(runs: TaskRun[], options: { updated?: string } = {
       content: [
         '---',
         `title: ${slug}`,
-        `updated: ${updated}`,
+        `updated: ${stamp}`,
         '---',
         '',
         '# What this does',
@@ -103,6 +104,46 @@ export function buildWeeklyDigest(runs: TaskRun[]): LearningDigest {
   )
 
   return { total, mergedClean, mergedWithEdits, rejected, summary, proposedAgentsChanges }
+}
+
+const OUTCOMES: TaskOutcome[] = ['merged_clean', 'merged_with_edits', 'rejected']
+
+export type LearningPostResult = {
+  status: 400 | 200
+  body: Record<string, unknown>
+}
+
+// Database-free handler for POST /api/workspace/learning. The route checks the
+// session and supplies the `updated` date; tests call this directly with fakes.
+export function runLearningPost(input: { runs: unknown; updated: unknown }): LearningPostResult {
+  if (!Array.isArray(input.runs)) {
+    return { status: 400, body: { error: 'runs must be an array.' } }
+  }
+  if (typeof input.updated !== 'string' || !input.updated.trim()) {
+    return { status: 400, body: { error: 'updated date is required.' } }
+  }
+  for (const run of input.runs) {
+    if (!run || typeof run !== 'object') {
+      return { status: 400, body: { error: 'each run must be an object.' } }
+    }
+    const record = run as Record<string, unknown>
+    if (typeof record.kind !== 'string' || !record.kind.trim()) {
+      return { status: 400, body: { error: 'each run needs a kind.' } }
+    }
+    if (!OUTCOMES.includes(record.outcome as TaskOutcome)) {
+      return { status: 400, body: { error: 'each run needs a known outcome.' } }
+    }
+  }
+  const runs = input.runs as TaskRun[]
+  const updated = input.updated.trim()
+  return {
+    status: 200,
+    body: {
+      proposals: proposeSkills(runs, updated),
+      digest: buildWeeklyDigest(runs),
+      metrics: computeLearningMetrics(runs),
+    },
+  }
 }
 
 export type LearningMetrics = {

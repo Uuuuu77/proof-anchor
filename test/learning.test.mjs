@@ -1,19 +1,20 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildWeeklyDigest, computeLearningMetrics, proposeSkills } from '../src/lib/learning.ts'
+import fs from 'node:fs'
+import { buildWeeklyDigest, computeLearningMetrics, proposeSkills, runLearningPost } from '../src/lib/learning.ts'
 
 test('skillify proposes a skill only after the same task kind runs twice', () => {
-  const once = proposeSkills([{ kind: 'changelog entry', outcome: 'merged_clean' }], { updated: '2026-12-23' })
+  const once = proposeSkills([{ kind: 'changelog entry', outcome: 'merged_clean' }], '2026-12-23')
   assert.equal(once.length, 0)
 
   const twice = proposeSkills([
     { kind: 'changelog entry', outcome: 'merged_clean' },
     { kind: 'changelog entry', outcome: 'merged_with_edits' },
-  ], { updated: '2026-12-23' })
+  ], '2026-12-23')
   assert.equal(twice.length, 1)
   assert.equal(twice[0].path, 'library/skills/changelog-entry.md')
   assert.equal(twice[0].count, 2)
-  assert.match(twice[0].content, /title: changelog-entry/)
+  assert.match(twice[0].content, /updated: 2026-12-23/)
   assert.match(twice[0].content, /Repeats the "changelog entry" task/)
 })
 
@@ -52,4 +53,31 @@ test('learning metrics compute rates and return null without data', () => {
     avgTimeToPrMinutes: null,
     nudgeDismissalRate: null,
   })
+})
+
+test('learning route returns proposals, digest, and metrics', () => {
+  const result = runLearningPost({
+    updated: '2026-12-23',
+    runs: [
+      { kind: 'docs fix', outcome: 'merged_clean' },
+      { kind: 'ui fix', outcome: 'merged_with_edits' },
+    ],
+  })
+  assert.equal(result.status, 200)
+  assert.equal(Array.isArray(result.body.proposals), true)
+  assert.equal(result.body.digest.total, 2)
+  assert.equal(result.body.metrics.mergeWithoutEditRate, 0.5)
+})
+
+test('learning route rejects bad input with 400', () => {
+  assert.equal(runLearningPost({ runs: 'nope', updated: '2026-12-23' }).status, 400)
+  assert.equal(runLearningPost({ runs: [], updated: '' }).status, 400)
+  assert.equal(runLearningPost({ runs: [{ kind: '', outcome: 'merged_clean' }], updated: '2026-12-23' }).status, 400)
+  assert.equal(runLearningPost({ runs: [{ kind: 'x', outcome: 'unknown' }], updated: '2026-12-23' }).status, 400)
+})
+
+test('learning route requires an allowlisted user and calls runLearningPost', () => {
+  const route = fs.readFileSync('src/app/api/workspace/learning/route.ts', 'utf8')
+  assert.match(route, /requireBuddyUser\(request\)/)
+  assert.match(route, /runLearningPost\(\{ runs: body\?\.runs, updated \}\)/)
 })
