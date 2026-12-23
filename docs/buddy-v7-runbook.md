@@ -68,3 +68,9 @@ The Coding Bud itself holds A (issue and repo text), B (private code) and C (ope
 - Instinct: builtin.com explainer; top5apps.ai review; pjfp.com summary of the founder interview; cellcog.ai for the WhatsApp restriction note.
 - Agent security patterns: Sophos, "Operating inside the lethal trifecta".
 - Sandboxes: Upstash "AI Agent Sandbox Providers Compared 2026"; E2B and Vercel comparison pages.
+
+## Offline implementation status (2026-12-23)
+
+- Phase 5 gate: `npm run gate:regression` runs the 20 golden tasks and writes an eval report. `--break G01` breaks one prompt on purpose and exits 1. See `scripts/eval-report.mjs` and `test/eval-report.test.mjs`. Learning targets (half of T0/T1 merges clean, zero T3 incidents) are evaluated by `evaluateLearningTargets`.
+- Phase 6: sandbox comparison, decision and gates are in `docs/phase6-isolation-privacy.md`. Offline policy: egress allowlist, env allowlist, credential broker, control-plane push and P2 routing in `src/lib/policy/sandbox.ts`; node status and queue rules in `src/lib/buddyNode.ts`; node registry migration and Settings status row. Live sandbox runs, credential proxy and Buddy Node are John's steps.
+- Phase 7: spec only in `docs/phase7-more-buds.md`. No Buds are built or seeded here.

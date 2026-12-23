@@ -10,6 +10,7 @@
     "lint": "eslint .",
     "preview": "next start",
     "test": "node --test test/*.test.mjs",
+    "gate:regression": "node scripts/eval-report.mjs",
     "seed:buds": "node scripts/seed-buds.mjs",
     "sync:policy": "node scripts/sync-edge-policy.mjs"
   },

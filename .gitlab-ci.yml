@@ -5,7 +5,12 @@ test:
   script:
     - npm ci
     - npm test
+    - npm run gate:regression -- --out eval/latest-report.json
     - npm run build
+  artifacts:
+    when: always
+    paths:
+      - eval/latest-report.json
   cache:
     paths:
       - node_modules/
