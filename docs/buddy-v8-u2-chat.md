@@ -1,7 +1,23 @@
 # BUDDY v8: Phase U2 chat
 
-Status: in progress on `buddy-v8-u2-chat`, stacked on `buddy-v8-u1-foundation`.
-No PR yet.
+Status: MERGED into `buddy-v8-u1-foundation` as PR #55 on 24 December 2026
+(merge commit `053f1e9`). Not merged into `main`; `main` has U1 only
+(`2d32b64`).
+
+Branch: `buddy-v8-u2-chat`, stacked on `buddy-v8-u1-foundation` and deleted
+after the merge. PR: https://github.com/Uuuuu77/proof-anchor/pull/55
+
+## Vercel block and fix
+
+Vercel blocked the preview deploy for PR #55 (head `8c58e39`) with
+`COMMIT_AUTHOR_REQUIRED`. The commit author email was
+`john@proof-anchor.local`, which has no linked GitHub account, so Vercel could
+not verify the author's access to the team.
+
+The merge commit `053f1e9` has the GitHub-linked author email
+`125473490+Uuuuu77@users.noreply.github.com`. Its deployment for
+`buddy-v8-u1-foundation` finished READY. New commits must use that linked email
+(not `john@proof-anchor.local`) so Vercel can verify the author and deploy.
 
 ## What shipped in this slice
 
