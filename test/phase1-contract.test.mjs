@@ -85,8 +85,8 @@ test('the gateway keeps the session and allowlist checks first', () => {
 })
 
 test('the chat route forwards paused and budget states without hiding them', () => {
-  assert.match(chatRoute, /if \(result\.paused\) return NextResponse\.json\(\{[^}]*paused: true \}, \{ status: 503 \}\)/)
-  assert.match(chatRoute, /if \(result\.budget_exceeded\) return NextResponse\.json\(\{[^}]*budget_exceeded: true \}, \{ status: 429 \}\)/)
+  assert.match(chatRoute, /if \(result\.paused === true\) return NextResponse\.json\(\{[^}]*paused: true \}, \{ status: 503 \}\)/)
+  assert.match(chatRoute, /if \(result\.budget_exceeded === true\) return NextResponse\.json\(\{[^}]*budget_exceeded: true \}, \{ status: 429 \}\)/)
 })
 
 test('the settings route requires an allowlisted user and writes the kill switch event', () => {

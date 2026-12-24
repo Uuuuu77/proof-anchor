@@ -4,12 +4,14 @@ import { useEffect, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { Check, ChevronDown, FolderOpen, Plus } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
+import { useApiFetch } from '@/hooks/useApiFetch'
 import { cn } from '@/lib/utils'
 
 type Project = { id: string; name: string; description: string | null }
 
 export function ProjectSwitcher() {
   const { session } = useAuth()
+  const apiFetch = useApiFetch()
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
@@ -24,10 +26,8 @@ export function ProjectSwitcher() {
     if (!token) return
     let active = true
     setState('loading')
-    fetch('/api/workspace/projects', { headers: { Authorization: `Bearer ${token}` } })
-      .then(async (response) => {
-        if (!response.ok) throw new Error('Could not load projects')
-        const rows = (await response.json()) as Project[]
+    apiFetch<Project[]>('/api/workspace/projects')
+      .then((rows) => {
         if (!active) return
         setProjects(rows.map((row) => ({ id: row.id, name: row.name, description: row.description ?? null })))
         setState('ready')
@@ -38,7 +38,7 @@ export function ProjectSwitcher() {
     return () => {
       active = false
     }
-  }, [session?.access_token])
+  }, [session?.access_token, apiFetch])
 
   useEffect(() => {
     if (state !== 'ready' || projects.length === 0) return

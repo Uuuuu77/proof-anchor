@@ -19,6 +19,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   useEffect(() => {
     let active = true;
     let subscription: { unsubscribe: () => void } | null = null;
+    // Guarded fallback: if the deferred Supabase load never resolves (no
+    // rejection, no auth event), stop blocking the UI after 4 seconds.
     const fallback = window.setTimeout(() => {
       if (active) setLoading(false);
     }, 4000);
