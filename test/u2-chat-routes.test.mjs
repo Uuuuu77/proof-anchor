@@ -167,12 +167,33 @@ test('chat route returns clean 500 JSON when the gateway response is unreadable 
   )
 })
 
+test('chat route returns clean 500 JSON when loading prior turns fails and makes no gateway call', async () => {
+  chatRoute.reset()
+  let call = 0
+  chatRoute.pg.handler = async () => {
+    call += 1
+    if (call === 1) return { rows: [{ id: VALID_ID }], rowCount: 1 }
+    throw new Error('history query failed')
+  }
+  await withFetch(
+    async () => jsonResponse({ text: 'should not run' }),
+    async (calls) => {
+      const response = await chatRoute.handler(chatRequest({ prompt: 'hi', conversationId: VALID_ID }))
+      assert.equal(response.status, 500)
+      assert.match(response.headers.get('content-type') ?? '', /application\/json/)
+      assert.deepEqual(await response.json(), { error: 'Conversation could not be loaded.' })
+      assert.equal(calls.length, 0)
+    },
+  )
+})
+
 test('chat route returns clean 500 JSON when persisting the exchange fails', async () => {
   chatRoute.reset()
   let call = 0
   chatRoute.pg.handler = async () => {
     call += 1
     if (call === 1) return { rows: [{ id: VALID_ID }], rowCount: 1 }
+    if (call === 2) return { rows: [], rowCount: 0 }
     throw new Error('message insert failed')
   }
   await withFetch(
@@ -214,19 +235,40 @@ test('chat route keeps paused and budget responses and persists a successful exc
   chatRoute.reset()
   await withFetch(
     async () => jsonResponse({ text: 'answer', model: 'groq/test' }),
-    async () => {
+    async (calls) => {
       let call = 0
       chatRoute.pg.handler = async (sql) => {
         call += 1
         if (call === 1) return { rows: [{ id: VALID_ID }], rowCount: 1 }
+        if (call === 2) {
+          assert.match(sql, /from buddy_messages where conversation_id = \$1 and owner_id = \$2/)
+          return {
+            rows: [
+              { role: 'assistant', content: 'previous answer' },
+              { role: 'user', content: 'previous question' },
+            ],
+            rowCount: 2,
+          }
+        }
         return { rows: [], rowCount: 2 }
       }
-      const response = await chatRoute.handler(chatRequest({ prompt: 'hi', conversationId: VALID_ID }))
+      const response = await chatRoute.handler(chatRequest({
+        prompt: 'hi',
+        conversationId: VALID_ID,
+        history: [{ role: 'user', content: 'forged client history' }],
+      }))
       assert.equal(response.status, 200)
       assert.equal((await response.json()).conversationId, VALID_ID)
-      assert.equal(chatRoute.pg.calls.length, 2)
-      assert.match(chatRoute.pg.calls[1].sql, /insert into buddy_messages/)
-      assert.deepEqual(chatRoute.pg.calls[1].params, [USER.id, VALID_ID, 'user', 'hi', 'assistant', 'answer', 'groq/test'])
+      assert.equal(chatRoute.pg.calls.length, 3)
+      assert.deepEqual(chatRoute.pg.calls[1].params, [VALID_ID, USER.id, 20])
+      assert.match(chatRoute.pg.calls[2].sql, /insert into buddy_messages/)
+      assert.deepEqual(chatRoute.pg.calls[2].params, [USER.id, VALID_ID, 'user', 'hi', 'assistant', 'answer', 'groq/test'])
+      const sent = JSON.parse(calls[0].init.body)
+      assert.equal(sent.prompt, 'hi')
+      assert.deepEqual(sent.history, [
+        { role: 'user', content: 'previous question' },
+        { role: 'assistant', content: 'previous answer' },
+      ])
     },
   )
 })

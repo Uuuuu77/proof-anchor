@@ -5,6 +5,7 @@ import fs from 'node:fs'
 const listRoute = fs.readFileSync('src/app/api/workspace/conversations/route.ts', 'utf8')
 const messagesRoute = fs.readFileSync('src/app/api/workspace/conversations/[id]/messages/route.ts', 'utf8')
 const chatRoute = fs.readFileSync('src/app/api/buddy/chat/route.ts', 'utf8')
+const gateway = fs.readFileSync('supabase/functions/buddy-chat/index.ts', 'utf8')
 const workspace = fs.readFileSync('src/components/chat/ChatWorkspace.tsx', 'utf8')
 const chatPage = fs.readFileSync('src/app/(app)/chat/page.tsx', 'utf8')
 
@@ -55,6 +56,14 @@ test('chat route rejects a malformed conversation id before querying the databas
   assert.ok(formatCheck > -1, 'chat route must validate the conversation id format')
   assert.ok(firstQuery > -1, 'chat route must query the database')
   assert.ok(formatCheck < firstQuery, 'format check must run before the first query')
+})
+
+test('follow-ups load owner-scoped history and forward prior turns to the model', () => {
+  assert.match(chatRoute, /from buddy_messages where conversation_id = \$1 and owner_id = \$2/)
+  assert.match(chatRoute, /body: JSON\.stringify\(\{ prompt, provider, history \}\)/)
+  assert.match(gateway, /function cleanHistory\(value: unknown\)/)
+  assert.match(gateway, /\.\.\.history\.map\(\(turn\) => \(\{ role: turn\.role, content: turn\.content \}\)\)/)
+  assert.match(gateway, /\.\.\.history\.map\(\(turn\) => \(\{ role: turn\.role === 'assistant' \? 'model' : 'user'/)
 })
 
 test('ChatWorkspace ignores stale send results after the user switches threads', () => {

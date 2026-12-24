@@ -4,7 +4,10 @@ import { requireBuddyUser } from '@/lib/server/auth'
 
 const pool = new Pool({ connectionString: process.env.POSTGRES_PRISMA_URL ?? process.env.POSTGRES_URL })
 const MAX_PROMPT_LENGTH = 12000
+const MAX_HISTORY_MESSAGES = 20
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+type ChatTurn = { role: 'user' | 'assistant'; content: string }
 
 function titleFromPrompt(prompt: string) {
   const line = prompt.replace(/\s+/g, ' ').trim()
@@ -34,11 +37,22 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Conversation id must be a valid UUID.' }, { status: 400 })
   }
 
-  // Validate the conversation before spending a model call.
+  // Validate the conversation and load its prior turns before spending a model call.
+  const history: ChatTurn[] = []
   if (requestedConversation) {
     try {
       const owned = await pool.query('select id from buddy_conversations where id = $1 and owner_id = $2', [requestedConversation, user.id])
       if (!owned.rowCount) return NextResponse.json({ error: 'Conversation not found.' }, { status: 404 })
+      const { rows } = await pool.query(
+        'select role, content from buddy_messages where conversation_id = $1 and owner_id = $2 order by created_at desc, id desc limit $3',
+        [requestedConversation, user.id, MAX_HISTORY_MESSAGES],
+      )
+      for (let index = rows.length - 1; index >= 0; index -= 1) {
+        const row = rows[index]
+        if ((row?.role === 'user' || row?.role === 'assistant') && typeof row?.content === 'string' && row.content.trim()) {
+          history.push({ role: row.role, content: row.content })
+        }
+      }
     } catch {
       return NextResponse.json({ error: 'Conversation could not be loaded.' }, { status: 500 })
     }
@@ -47,7 +61,7 @@ export async function POST(request: NextRequest) {
   let response: Response
   let result: Record<string, unknown> | null = null
   try {
-    response = await fetch(`${process.env.SUPABASE_URL}/functions/v1/buddy-chat`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY || '', Authorization: `Bearer ${user.accessToken}` }, body: JSON.stringify({ prompt, provider }), cache: 'no-store' })
+    response = await fetch(`${process.env.SUPABASE_URL}/functions/v1/buddy-chat`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY || '', Authorization: `Bearer ${user.accessToken}` }, body: JSON.stringify({ prompt, provider, history }), cache: 'no-store' })
     const parsed: unknown = await response.json()
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) result = parsed as Record<string, unknown>
   } catch {

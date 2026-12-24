@@ -125,3 +125,48 @@ test('a provider outside the Bud allowlist is rejected with 403 and no model cal
   assert.equal(response.status, 403)
   assert.equal(providerCalls(calls).length, 0)
 })
+
+test('follow-up requests send prior turns to Groq before the new prompt', async () => {
+  const calls = stubFetch({ groq: () => json({ choices: [{ message: { content: 'Follow up answer' } }] }) })
+  const response = await handler(request({
+    prompt: 'What about that option?',
+    history: [
+      { role: 'user', content: 'Compare A and B.' },
+      { role: 'assistant', content: 'A is faster.' },
+      { role: 'tool', content: 'ignored' },
+    ],
+  }))
+  assert.equal(response.status, 200)
+  assert.equal((await response.json()).text, 'Follow up answer')
+  const provider = providerCalls(calls)
+  assert.equal(provider.length, 1)
+  assert.deepEqual(provider[0].body.messages, [
+    { role: 'user', content: 'Compare A and B.' },
+    { role: 'assistant', content: 'A is faster.' },
+    { role: 'user', content: 'What about that option?' },
+  ])
+})
+
+test('follow-up requests map assistant turns to the model role for Google', async () => {
+  const calls = stubFetch({
+    buds: [{ slug: 'coding', model_policy: { providers: ['google'] } }],
+    google: () => json({ candidates: [{ content: { parts: [{ text: 'Google follow up' }] } }] }),
+  })
+  const response = await handler(request({
+    prompt: 'And now?',
+    provider: 'google',
+    history: [
+      { role: 'user', content: 'Hello' },
+      { role: 'assistant', content: 'Hi there' },
+    ],
+  }))
+  assert.equal(response.status, 200)
+  assert.equal((await response.json()).text, 'Google follow up')
+  const provider = providerCalls(calls)
+  assert.equal(provider.length, 1)
+  assert.deepEqual(provider[0].body.contents, [
+    { role: 'user', parts: [{ text: 'Hello' }] },
+    { role: 'model', parts: [{ text: 'Hi there' }] },
+    { role: 'user', parts: [{ text: 'And now?' }] },
+  ])
+})

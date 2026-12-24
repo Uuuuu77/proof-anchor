@@ -1,11 +1,17 @@
 # BUDDY v8: Phase U2 chat
 
-Status: MERGED into `buddy-v8-u1-foundation` as PR #55 on 24 December 2026
-(merge commit `053f1e9`). Not merged into `main`; `main` has U1 only
-(`2d32b64`).
+Status: merged into `buddy-v8-u1-foundation` as PR #55 (merge commit
+`053f1e9`). Open as PR #56 into `main`; not merged into `main`.
+`buddy-v8-u1-foundation` includes the latest `main` at merge commit `ac615c4`.
 
-Branch: `buddy-v8-u2-chat`, stacked on `buddy-v8-u1-foundation` and deleted
-after the merge. PR: https://github.com/Uuuuu77/proof-anchor/pull/55
+PRs:
+
+- PR #55 merged U2 into `buddy-v8-u1-foundation`:
+  https://github.com/Uuuuu77/proof-anchor/pull/55
+- PR #56 merges `buddy-v8-u1-foundation` into `main` (open):
+  https://github.com/Uuuuu77/proof-anchor/pull/56
+
+Branch `buddy-v8-u2-chat` was deleted after PR #55 merged.
 
 ## Vercel block and fix
 
@@ -40,6 +46,13 @@ The merge commit `053f1e9` has the GitHub-linked author email
   also wraps the request body and gateway response parsing, and rejects a
   malformed conversation id before it queries the database. The message route
   validates the UUID format before its ownership check.
+- Follow-up chat requests include prior turns. For an existing conversation,
+  `POST /api/buddy/chat` reads the last 20 owner-scoped rows from
+  `buddy_messages` in chronological order and sends them as `history` to the
+  gateway. The gateway validates and caps history (20 turns, 24,000 chars),
+  then sends the turns before the new prompt: `messages` for Groq and
+  `contents` for Google (assistant becomes `model`). Client-supplied history
+  is ignored.
 - `ChatWorkspace` tracks a thread token. A send captures the token and drops
   its message updates if the user selects another conversation or starts a new
   one while the request is in flight. A new conversation still refreshes the
@@ -52,10 +65,19 @@ The merge commit `053f1e9` has the GitHub-linked author email
 - The chat mount still calls the existing `POST /api/buddy/chat` gateway.
   Streaming, Realtime, and cancel are out of scope.
 
+## T3 files touched
+
+- `supabase/functions/buddy-chat/index.ts`: validates and forwards bounded
+  conversation history to the model providers. The policy checks and provider
+  allowlist are unchanged.
+
 ## Evidence
 
-- `npm test`: includes `test/u2-chat-contract.test.mjs` with route
-  hardening and stale-send race coverage, and `test/u2-chat-routes.test.mjs`.
+- `npm test`: 182 tests, 182 pass, 0 fail. Includes
+  `test/u2-chat-contract.test.mjs` with route hardening, follow-up history
+  and stale-send race coverage, `test/u2-chat-routes.test.mjs` with the
+  history query, forged client history ignored and history failure cases, and
+  `test/buddy-chat-gateway.test.mjs` with Groq and Google prior-turn mapping.
   The runtime tests call the real route handlers with stubbed `pg`, auth,
   `next/server` and fetch. They cover clean 500 JSON for database and gateway
   failures, gateway response parsing failures, and malformed or missing ids

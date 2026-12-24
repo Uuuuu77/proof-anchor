@@ -9,7 +9,31 @@ const corsHeaders = {
 type Provider = 'groq' | 'google'
 const PROVIDERS: Provider[] = ['groq', 'google']
 const MAX_PROMPT_LENGTH = 12000
+const MAX_HISTORY_MESSAGES = 20
+const MAX_HISTORY_CHARS = 24000
 const ESTIMATED_CALL_USD = 0.001
+
+type HistoryTurn = { role: 'user' | 'assistant'; content: string }
+
+// Keep the most recent valid turns, oldest first, within the message and size caps.
+function cleanHistory(value: unknown): HistoryTurn[] {
+  if (!Array.isArray(value)) return []
+  const turns: HistoryTurn[] = []
+  let chars = 0
+  for (let index = value.length - 1; index >= 0 && turns.length < MAX_HISTORY_MESSAGES; index -= 1) {
+    const item = value[index]
+    if (!item || typeof item !== 'object') continue
+    const role = (item as Record<string, unknown>).role
+    const content = (item as Record<string, unknown>).content
+    if ((role !== 'user' && role !== 'assistant') || typeof content !== 'string') continue
+    const text = content.trim()
+    if (!text) continue
+    if (chars + text.length > MAX_HISTORY_CHARS) break
+    turns.push({ role, content: text })
+    chars += text.length
+  }
+  return turns.reverse()
+}
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
@@ -108,22 +132,30 @@ async function logAction(ownerId: string, actionType: string, detail: Record<str
   await restInsert('buddy_actions', { owner_id: ownerId, action_type: actionType, detail_json: detail })
 }
 
-async function callTextProvider(provider: Provider, prompt: string) {
+async function callTextProvider(provider: Provider, prompt: string, history: HistoryTurn[]) {
   if (provider === 'groq') {
+    const messages = [
+      ...history.map((turn) => ({ role: turn.role, content: turn.content })),
+      { role: 'user', content: prompt },
+    ]
     const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       headers: { Authorization: `Bearer ${Deno.env.get('GROQ_API_KEY')}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: 'llama-3.3-70b-versatile', temperature: 0, messages: [{ role: 'user', content: prompt }] }),
+      body: JSON.stringify({ model: 'llama-3.3-70b-versatile', temperature: 0, messages }),
     })
     const data = await response.json()
     if (!response.ok) throw new Error(data?.error?.message ?? 'Groq request failed')
     return { text: data.choices?.[0]?.message?.content ?? '', model: 'groq/llama-3.3-70b-versatile' }
   }
 
+  const contents = [
+    ...history.map((turn) => ({ role: turn.role === 'assistant' ? 'model' : 'user', parts: [{ text: turn.content }] })),
+    { role: 'user', parts: [{ text: prompt }] },
+  ]
   const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${Deno.env.get('GOOGLE_AI_API_KEY')}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0 } }),
+    body: JSON.stringify({ contents, generationConfig: { temperature: 0 } }),
   })
   const data = await response.json()
   if (!response.ok) throw new Error(data?.error?.message ?? 'Google AI request failed')
@@ -146,9 +178,10 @@ serve(async (request) => {
       return json({ error: killSwitch.message, paused: true, reason: killSwitch.reason }, 503)
     }
 
-    const { prompt, provider = 'groq' } = await request.json()
+    const { prompt, provider = 'groq', history: rawHistory } = await request.json()
     if (!prompt || typeof prompt !== 'string' || prompt.length > MAX_PROMPT_LENGTH) return json({ error: 'A prompt between 1 and 12,000 characters is required.' }, 400)
     if (provider !== 'groq' && provider !== 'google') return json({ error: 'Unknown provider.' }, 400)
+    const history = cleanHistory(rawHistory)
 
     // Policy gate 2: the daily budget, before any model call.
     const timezone = typeof settings?.timezone === 'string' && settings.timezone ? settings.timezone : 'Africa/Nairobi'
@@ -170,7 +203,7 @@ serve(async (request) => {
     for (let index = 0; index < chain.length; index += 1) {
       const current = chain[index]
       try {
-        const result = await callTextProvider(current, prompt)
+        const result = await callTextProvider(current, prompt, history)
         const fallbackFrom = index > 0 ? chain[0] : null
         await logEvent(user.id, 'model_call', { requested_provider: provider, used_provider: current, model: result.model, fallback_from: fallbackFrom }, ESTIMATED_CALL_USD)
         return json({ ...result, provider: current, fallback_from: fallbackFrom })
