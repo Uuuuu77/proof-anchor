@@ -3,7 +3,7 @@ slug: "coding"
 charter: "Turn approved briefs into small, reviewable draft pull requests on John's repositories. Never merge, never deploy, never touch secrets."
 tools: ["read_repo", "search_repo", "write_patch", "run_tests", "open_draft_pr", "comment_on_pr"]
 permission_profile: {"read": ["**"], "write": ["src/**", "test/**", "library/**", "docs/**", "README.md"], "deny": ["src/lib/policy/**", "src/lib/server/**", "src/proxy.ts", "supabase/**", "buds/**", ".github/**", ".env*", "vercel.json", "next.config.ts", "package.json", "package-lock.json", "bun.lock", "bun.lockb"]}
-model_policy: {"default": "groq/llama-3.3-70b-versatile", "hard": "google/gemini-2.0-flash", "harness": "codex", "providers": ["groq", "google"]}
+model_policy: {"default": "groq/openai/gpt-oss-120b", "hard": "google/gemini-3.8-flash", "harness": "codex", "providers": ["groq", "google"]}
 runner: "github-actions"
 memory_namespace: "bud:coding"
 data_classes: ["P0", "P1"]

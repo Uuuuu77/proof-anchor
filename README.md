@@ -22,7 +22,7 @@ Buddy is John's private, Supabase-authenticated operating workspace for grounded
    SELECT id FROM auth.users WHERE lower(email) = lower('john@example.com');
    ```
 7. Run the two verification queries at the end of `supabase/migrations/20260924150000_secure_buddy_workspace.sql`. They must show RLS enabled and policies that require membership plus ownership.
-8. Configure Edge Function secrets: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `BUDDY_ALLOWED_EMAIL`, `GROQ_API_KEY`, and `GOOGLE_AI_API_KEY`. Then deploy `buddy-chat`.
+8. Configure Edge Function secrets: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `BUDDY_ALLOWED_EMAIL`, `GROQ_API_KEY`, and `GOOGLE_AI_API_KEY`. Optional model overrides: `GROQ_MODEL` (default `openai/gpt-oss-120b`) and `GOOGLE_MODEL` (default `gemini-3.8-flash`). Then deploy `buddy-chat`.
 
 ## Phase 1 live verification
 

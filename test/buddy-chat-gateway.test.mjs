@@ -109,7 +109,7 @@ test('a failed Groq call falls back to Google and logs the failure', async () =>
   assert.equal(body.text, 'Hello from Google')
   assert.equal(body.provider, 'google')
   assert.equal(body.fallback_from, 'groq')
-  assert.equal(body.model, 'google/gemini-2.0-flash')
+  assert.equal(body.model, 'google/gemini-3.8-flash')
   assert.equal(providerCalls(calls).length, 2)
 
   const actions = inserts(calls, 'buddy_actions').map((call) => call.body)
@@ -140,6 +140,7 @@ test('follow-up requests send prior turns to Groq before the new prompt', async 
   assert.equal((await response.json()).text, 'Follow up answer')
   const provider = providerCalls(calls)
   assert.equal(provider.length, 1)
+  assert.equal(provider[0].body.model, 'openai/gpt-oss-120b')
   assert.deepEqual(provider[0].body.messages, [
     { role: 'user', content: 'Compare A and B.' },
     { role: 'assistant', content: 'A is faster.' },
@@ -164,9 +165,36 @@ test('follow-up requests map assistant turns to the model role for Google', asyn
   assert.equal((await response.json()).text, 'Google follow up')
   const provider = providerCalls(calls)
   assert.equal(provider.length, 1)
-  assert.deepEqual(provider[0].body.contents, [
-    { role: 'user', parts: [{ text: 'Hello' }] },
-    { role: 'model', parts: [{ text: 'Hi there' }] },
-    { role: 'user', parts: [{ text: 'And now?' }] },
-  ])
+  assert.match(provider[0].url, /\/models\/gemini-3\.8-flash:generateContent/)
+  assert.deepEqual(provider[0].body, {
+    contents: [
+      { role: 'user', parts: [{ text: 'Hello' }] },
+      { role: 'model', parts: [{ text: 'Hi there' }] },
+      { role: 'user', parts: [{ text: 'And now?' }] },
+    ],
+  })
+})
+
+test('provider model IDs can be overridden by Edge secrets', async () => {
+  env.GROQ_MODEL = 'test-groq-model'
+  env.GOOGLE_MODEL = 'test-google-model'
+  try {
+    const groqCalls = stubFetch({ groq: () => json({ choices: [{ message: { content: 'Groq answer' } }] }) })
+    const groqResponse = await handler(request())
+    assert.equal(groqResponse.status, 200)
+    assert.equal((await groqResponse.json()).model, 'groq/test-groq-model')
+    assert.equal(providerCalls(groqCalls)[0].body.model, 'test-groq-model')
+
+    const googleCalls = stubFetch({
+      buds: [{ slug: 'coding', model_policy: { providers: ['google'] } }],
+      google: () => json({ candidates: [{ content: { parts: [{ text: 'Google answer' }] } }] }),
+    })
+    const googleResponse = await handler(request({ prompt: 'hi', provider: 'google' }))
+    assert.equal(googleResponse.status, 200)
+    assert.equal((await googleResponse.json()).model, 'google/test-google-model')
+    assert.match(providerCalls(googleCalls)[0].url, /\/models\/test-google-model:generateContent/)
+  } finally {
+    delete env.GROQ_MODEL
+    delete env.GOOGLE_MODEL
+  }
 })
