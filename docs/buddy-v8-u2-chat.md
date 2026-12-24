@@ -1,14 +1,15 @@
 # BUDDY v8: Phase U2 chat
 
-Status: merged into `buddy-v8-u1-foundation` as PR #55 (merge commit
-`053f1e9`). Open as PR #56 into `main`; not merged into `main`.
-`buddy-v8-u1-foundation` includes the latest `main` at merge commit `ac615c4`.
+Status: merged into `main` via PR #56 (merge commit `5d8048f`, 2026-12-24).
+U2 was first merged into `buddy-v8-u1-foundation` as PR #55 (merge commit
+`053f1e9`). `buddy-v8-u1-foundation` includes the latest `main` at merge commit
+`ac615c4`.
 
 PRs:
 
 - PR #55 merged U2 into `buddy-v8-u1-foundation`:
   https://github.com/Uuuuu77/proof-anchor/pull/55
-- PR #56 merges `buddy-v8-u1-foundation` into `main` (open):
+- PR #56 merged `buddy-v8-u1-foundation` into `main`:
   https://github.com/Uuuuu77/proof-anchor/pull/56
 
 Branch `buddy-v8-u2-chat` was deleted after PR #55 merged.
