@@ -216,6 +216,29 @@ test('chat route returns clean 500 JSON when persisting the exchange fails', asy
       const response = await chatRoute.handler(chatRequest({ prompt: 'hi' }))
       assert.equal(response.status, 500)
       assert.deepEqual(await response.json(), { error: 'Conversation could not be saved.' })
+      assert.equal(chatRoute.pg.calls.length, 1)
+      assert.match(chatRoute.pg.calls[0].sql, /with created as \(/)
+      assert.match(chatRoute.pg.calls[0].sql, /insert into buddy_conversations/)
+      assert.match(chatRoute.pg.calls[0].sql, /insert into buddy_messages/)
+    },
+  )
+})
+
+test('chat route saves a new conversation and both messages in one atomic statement', async () => {
+  chatRoute.reset()
+  const NEW_ID = '22222222-2222-4222-8222-222222222222'
+  await withFetch(
+    async () => jsonResponse({ text: 'answer', model: 'groq/test' }),
+    async () => {
+      chatRoute.pg.handler = async () => ({ rows: [{ conversation_id: NEW_ID }, { conversation_id: NEW_ID }], rowCount: 2 })
+      const response = await chatRoute.handler(chatRequest({ prompt: 'first message' }))
+      assert.equal(response.status, 200)
+      assert.equal((await response.json()).conversationId, NEW_ID)
+      assert.equal(chatRoute.pg.calls.length, 1)
+      assert.match(chatRoute.pg.calls[0].sql, /with created as \(/)
+      assert.match(chatRoute.pg.calls[0].sql, /insert into buddy_conversations/)
+      assert.match(chatRoute.pg.calls[0].sql, /insert into buddy_messages/)
+      assert.deepEqual(chatRoute.pg.calls[0].params, [USER.id, 'first message', 'user', 'first message', 'assistant', 'answer', 'groq/test'])
     },
   )
 })

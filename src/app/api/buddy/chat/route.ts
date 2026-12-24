@@ -79,14 +79,26 @@ export async function POST(request: NextRequest) {
   let conversationId: string | null = requestedConversation
   try {
     if (!conversationId) {
-      const created = await pool.query('insert into buddy_conversations (owner_id, title) values ($1, $2) returning id', [user.id, titleFromPrompt(prompt)])
-      conversationId = created.rows[0]?.id ?? null
+      // One statement saves the new conversation and both messages, so a failed message insert rolls back the conversation.
+      const created = await pool.query(
+        `with created as (
+           insert into buddy_conversations (owner_id, title) values ($1, $2) returning id
+         )
+         insert into buddy_messages (owner_id, conversation_id, role, content, model_used)
+         select $1, created.id, $3, $4, null from created
+         union all
+         select $1, created.id, $5, $6, $7 from created
+         returning conversation_id`,
+        [user.id, titleFromPrompt(prompt), 'user', prompt, 'assistant', reply, model],
+      )
+      conversationId = created.rows[0]?.conversation_id ?? null
       if (!conversationId) return NextResponse.json({ error: 'Conversation could not be created.' }, { status: 500 })
+    } else {
+      await pool.query(
+        'insert into buddy_messages (owner_id, conversation_id, role, content, model_used) values ($1, $2, $3, $4, null), ($1, $2, $5, $6, $7)',
+        [user.id, conversationId, 'user', prompt, 'assistant', reply, model],
+      )
     }
-    await pool.query(
-      'insert into buddy_messages (owner_id, conversation_id, role, content, model_used) values ($1, $2, $3, $4, null), ($1, $2, $5, $6, $7)',
-      [user.id, conversationId, 'user', prompt, 'assistant', reply, model],
-    )
   } catch {
     return NextResponse.json({ error: 'Conversation could not be saved.' }, { status: 500 })
   }

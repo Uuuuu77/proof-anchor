@@ -29,8 +29,10 @@ The merge commit `053f1e9` has the GitHub-linked author email
 
 - `POST /api/buddy/chat` now persists each successful exchange. It creates a
   conversation when none is given, validates ownership before the model call,
-  and inserts the user and assistant rows in `buddy_messages`. It returns the
-  existing result fields plus `conversationId`.
+  and inserts the user and assistant rows in `buddy_messages`. A new
+  conversation and both messages save in one SQL statement, so a failed
+  message insert rolls back the conversation and leaves no empty thread. It
+  returns the existing result fields plus `conversationId`.
 - `GET /api/workspace/conversations` lists the owner's conversations, newest
   first.
 - `GET /api/workspace/conversations/[id]/messages` returns the owner's messages
@@ -73,11 +75,13 @@ The merge commit `053f1e9` has the GitHub-linked author email
 
 ## Evidence
 
-- `npm test`: 182 tests, 182 pass, 0 fail. Includes
-  `test/u2-chat-contract.test.mjs` with route hardening, follow-up history
-  and stale-send race coverage, `test/u2-chat-routes.test.mjs` with the
-  history query, forged client history ignored and history failure cases, and
-  `test/buddy-chat-gateway.test.mjs` with Groq and Google prior-turn mapping.
+- `npm test`: 183 tests, 183 pass, 0 fail. Includes
+  `test/u2-chat-contract.test.mjs` with route hardening, atomic new-thread
+  persistence, follow-up history and stale-send race coverage,
+  `test/u2-chat-routes.test.mjs` with the history query, forged client history
+  ignored, history failure cases, and the single-statement new-thread save and
+  failure rollback path, and `test/buddy-chat-gateway.test.mjs` with Groq and
+  Google prior-turn mapping.
   The runtime tests call the real route handlers with stubbed `pg`, auth,
   `next/server` and fetch. They cover clean 500 JSON for database and gateway
   failures, gateway response parsing failures, and malformed or missing ids

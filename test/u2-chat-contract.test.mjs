@@ -27,6 +27,9 @@ test('chat route persists the grounded exchange and returns conversationId', () 
   assert.match(chatRoute, /buddy_messages/)
   assert.match(chatRoute, /conversationId/)
   assert.match(chatRoute, /Authorization: `Bearer \$\{user\.accessToken\}`/)
+  assert.match(chatRoute, /with created as \(/)
+  assert.match(chatRoute, /insert into buddy_messages[\s\S]*select \$1, created\.id/)
+  assert.match(chatRoute, /returning conversation_id/)
 })
 
 test('chat screen uses apiFetch and the error taxonomy, with no placeholder page', () => {
