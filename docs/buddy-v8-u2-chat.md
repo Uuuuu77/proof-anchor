@@ -39,7 +39,11 @@ No PR yet.
 ## Evidence
 
 - `npm test`: includes `test/u2-chat-contract.test.mjs` with route
-  hardening and stale-send race coverage.
+  hardening and stale-send race coverage, and `test/u2-chat-routes.test.mjs`.
+  The runtime tests call the real route handlers with stubbed `pg`, auth,
+  `next/server` and fetch. They cover clean 500 JSON for database and gateway
+  failures, gateway response parsing failures, and malformed or missing ids
+  rejected before any query.
 - `npm run build`: passes.
 - `npm run gate:regression`: 20/20 golden tasks passed.
 - `npx eslint` on the changed files: clean.
