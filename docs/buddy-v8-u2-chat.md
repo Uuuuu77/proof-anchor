@@ -19,6 +19,15 @@ No PR yet.
 - Error handling reuses the U2 taxonomy. `ApiError` is mapped through
   `chatErrorMessage(status, body)`, so paused (503) and budget (429) responses
   show the server message. A failed send restores the draft.
+- Route hardening: the conversation list, message and chat routes wrap database
+  queries in try/catch and return clean 500 JSON on failure. The chat route
+  also wraps the request body and gateway response parsing, and rejects a
+  malformed conversation id before it queries the database. The message route
+  validates the UUID format before its ownership check.
+- `ChatWorkspace` tracks a thread token. A send captures the token and drops
+  its message updates if the user selects another conversation or starts a new
+  one while the request is in flight. A new conversation still refreshes the
+  sidebar list.
 
 ## Boundaries
 
@@ -29,7 +38,8 @@ No PR yet.
 
 ## Evidence
 
-- `npm test`: 164 pass, 0 fail (includes `test/u2-chat-contract.test.mjs`).
+- `npm test`: includes `test/u2-chat-contract.test.mjs` with route
+  hardening and stale-send race coverage.
 - `npm run build`: passes.
 - `npm run gate:regression`: 20/20 golden tasks passed.
 - `npx eslint` on the changed files: clean.

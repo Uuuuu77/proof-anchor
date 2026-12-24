@@ -35,6 +35,10 @@ export function ChatWorkspace() {
   const [pendingPrompt, setPendingPrompt] = useState<string | null>(null)
   const [threadError, setThreadError] = useState('')
   const bottomRef = useRef<HTMLDivElement | null>(null)
+  // Incremented on every user-driven thread change (select or new). An
+  // in-flight send captures this token and drops its UI updates if the user
+  // moved to another thread while the request was running.
+  const threadTokenRef = useRef(0)
 
   const loadConversations = useCallback(async () => {
     setListState('loading')
@@ -83,10 +87,19 @@ export function ChatWorkspace() {
   }, [messages, pendingPrompt])
 
   const startNewConversation = () => {
+    threadTokenRef.current += 1
     setSelectedId(null)
     setMessages([])
+    setPendingPrompt(null)
     setThreadError('')
     setThreadState('idle')
+  }
+
+  const selectConversation = (id: string) => {
+    threadTokenRef.current += 1
+    setPendingPrompt(null)
+    setThreadError('')
+    setSelectedId(id)
   }
 
   const send = async () => {
@@ -96,6 +109,8 @@ export function ChatWorkspace() {
       setThreadError(`Prompt must be between 1 and ${MAX_PROMPT_LENGTH.toLocaleString()} characters.`)
       return
     }
+    const requestToken = threadTokenRef.current
+    const conversationForSend = selectedId
     setSending(true)
     setThreadError('')
     setPendingPrompt(prompt)
@@ -103,7 +118,7 @@ export function ChatWorkspace() {
     try {
       const result = await apiFetch<ChatResponse>('/api/buddy/chat', {
         method: 'POST',
-        body: JSON.stringify({ prompt, conversationId: selectedId ?? undefined }),
+        body: JSON.stringify({ prompt, conversationId: conversationForSend ?? undefined }),
       })
       const reply = result.text ?? result.reply ?? ''
       const now = Date.now()
@@ -111,15 +126,23 @@ export function ChatWorkspace() {
         { id: `local-user-${now}`, role: 'user', content: prompt },
         { id: `local-assistant-${now}`, role: 'assistant', content: reply, model_used: result.model ?? null },
       ]
+      if (threadTokenRef.current !== requestToken) {
+        // The user moved to another thread while this send was running. Keep
+        // the list fresh so the new conversation appears, but leave the
+        // visible thread alone.
+        if (!conversationForSend) await loadConversations()
+        return
+      }
       setPendingPrompt(null)
-      if (!selectedId && result.conversationId) {
+      if (!conversationForSend && result.conversationId) {
         // A new conversation was created on the server. Selecting it reloads
         // both the list and the persisted messages for this thread.
         setMessages(appended)
         setThreadState('ready')
         await loadConversations()
+        if (threadTokenRef.current !== requestToken) return
         setSelectedId(result.conversationId)
-      } else if (!selectedId) {
+      } else if (!conversationForSend) {
         setMessages(appended)
         setThreadState('ready')
       } else {
@@ -127,6 +150,7 @@ export function ChatWorkspace() {
         setThreadState('ready')
       }
     } catch (error) {
+      if (threadTokenRef.current !== requestToken) return
       setPendingPrompt(null)
       setDraft(prompt)
       setThreadError(errorText(error))
@@ -176,10 +200,7 @@ export function ChatWorkspace() {
               <li key={conversation.id}>
                 <button
                   type="button"
-                  onClick={() => {
-                    setThreadError('')
-                    setSelectedId(conversation.id)
-                  }}
+                  onClick={() => selectConversation(conversation.id)}
                   aria-current={conversation.id === selectedId ? 'true' : undefined}
                   className={cn(
                     'w-full truncate rounded-sm px-2.5 py-2 text-left text-xs text-text-2 transition-colors duration-fast hover:bg-surface-2 hover:text-text-1',

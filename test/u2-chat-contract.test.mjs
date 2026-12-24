@@ -36,3 +36,30 @@ test('chat screen uses apiFetch and the error taxonomy, with no placeholder page
   assert.match(workspace, /\/api\/workspace\/conversations/)
   assert.match(workspace, /\/api\/buddy\/chat/)
 })
+
+test('conversation, message and chat routes return clean 500 JSON on database or parse failure', () => {
+  for (const source of [listRoute, messagesRoute, chatRoute]) {
+    assert.match(source, /try \{/)
+    assert.match(source, /catch \{/)
+    assert.match(source, /status: 500/)
+  }
+  assert.match(chatRoute, /response\.json\(\)/)
+  assert.match(chatRoute, /const UUID = /)
+  assert.match(messagesRoute, /const UUID = /)
+  assert.match(messagesRoute, /!UUID\.test\(id\)[\s\S]*?Conversation not found\.[\s\S]*?status: 404/)
+})
+
+test('chat route rejects a malformed conversation id before querying the database', () => {
+  const formatCheck = chatRoute.search(/!UUID\.test\(requestedConversation\)/)
+  const firstQuery = chatRoute.search(/pool\.query\(/)
+  assert.ok(formatCheck > -1, 'chat route must validate the conversation id format')
+  assert.ok(firstQuery > -1, 'chat route must query the database')
+  assert.ok(formatCheck < firstQuery, 'format check must run before the first query')
+})
+
+test('ChatWorkspace ignores stale send results after the user switches threads', () => {
+  assert.match(workspace, /threadTokenRef/)
+  assert.match(workspace, /threadTokenRef\.current !== requestToken/)
+  assert.match(workspace, /const requestToken = threadTokenRef\.current/)
+  assert.match(workspace, /const conversationForSend = selectedId/)
+})
