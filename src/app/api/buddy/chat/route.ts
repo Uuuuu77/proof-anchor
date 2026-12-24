@@ -1,17 +1,80 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { Pool } from 'pg'
 import { requireBuddyUser } from '@/lib/server/auth'
+
+const pool = new Pool({ connectionString: process.env.POSTGRES_PRISMA_URL ?? process.env.POSTGRES_URL })
+const MAX_PROMPT_LENGTH = 12000
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+function titleFromPrompt(prompt: string) {
+  const line = prompt.replace(/\s+/g, ' ').trim()
+  return line.length > 80 ? `${line.slice(0, 77)}…` : line || 'Buddy workspace'
+}
 
 export async function POST(request: NextRequest) {
   const user = await requireBuddyUser(request)
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const body = await request.json()
+
+  let body: Record<string, unknown> | null = null
+  try {
+    const parsed: unknown = await request.json()
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) body = parsed as Record<string, unknown>
+  } catch {
+    return NextResponse.json({ error: 'Request body must be valid JSON.' }, { status: 400 })
+  }
+  if (!body) return NextResponse.json({ error: 'Request body must be a JSON object.' }, { status: 400 })
+
   const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : ''
-  if (!prompt || prompt.length > 12000) return NextResponse.json({ error: 'Prompt must be between 1 and 12,000 characters.' }, { status: 400 })
+  if (!prompt || prompt.length > MAX_PROMPT_LENGTH) return NextResponse.json({ error: 'Prompt must be between 1 and 12,000 characters.' }, { status: 400 })
   const provider = body.provider === 'google' ? 'google' : 'groq'
-  const response = await fetch(`${process.env.SUPABASE_URL}/functions/v1/buddy-chat`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY || '', Authorization: `Bearer ${user.accessToken}` }, body: JSON.stringify({ prompt, provider }), cache: 'no-store' })
-  const result = await response.json()
-  if (result.paused) return NextResponse.json({ error: result.error || 'Buddy is paused.', paused: true }, { status: 503 })
-  if (result.budget_exceeded) return NextResponse.json({ error: result.error || 'Daily model budget reached.', budget_exceeded: true }, { status: 429 })
-  if (!response.ok || result.error) return NextResponse.json({ error: result.error || 'Buddy could not answer.' }, { status: 502 })
-  return NextResponse.json(result)
+  const requestedConversation = typeof body.conversationId === 'string' && body.conversationId ? body.conversationId : null
+
+  // Reject a malformed id before touching the database.
+  if (requestedConversation && !UUID.test(requestedConversation)) {
+    return NextResponse.json({ error: 'Conversation id must be a valid UUID.' }, { status: 400 })
+  }
+
+  // Validate the conversation before spending a model call.
+  if (requestedConversation) {
+    try {
+      const owned = await pool.query('select id from buddy_conversations where id = $1 and owner_id = $2', [requestedConversation, user.id])
+      if (!owned.rowCount) return NextResponse.json({ error: 'Conversation not found.' }, { status: 404 })
+    } catch {
+      return NextResponse.json({ error: 'Conversation could not be loaded.' }, { status: 500 })
+    }
+  }
+
+  let response: Response
+  let result: Record<string, unknown> | null = null
+  try {
+    response = await fetch(`${process.env.SUPABASE_URL}/functions/v1/buddy-chat`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY || '', Authorization: `Bearer ${user.accessToken}` }, body: JSON.stringify({ prompt, provider }), cache: 'no-store' })
+    const parsed: unknown = await response.json()
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) result = parsed as Record<string, unknown>
+  } catch {
+    return NextResponse.json({ error: 'Buddy gateway did not return a valid response.' }, { status: 500 })
+  }
+  if (!result) return NextResponse.json({ error: 'Buddy gateway did not return a valid response.' }, { status: 500 })
+
+  const serverError = typeof result.error === 'string' && result.error ? result.error : ''
+  if (result.paused === true) return NextResponse.json({ error: serverError || 'Buddy is paused.', paused: true }, { status: 503 })
+  if (result.budget_exceeded === true) return NextResponse.json({ error: serverError || 'Daily model budget reached.', budget_exceeded: true }, { status: 429 })
+  if (!response.ok || serverError) return NextResponse.json({ error: serverError || 'Buddy could not answer.' }, { status: 502 })
+
+  const reply = typeof result.text === 'string' ? result.text : ''
+  const model = typeof result.model === 'string' ? result.model : null
+  let conversationId: string | null = requestedConversation
+  try {
+    if (!conversationId) {
+      const created = await pool.query('insert into buddy_conversations (owner_id, title) values ($1, $2) returning id', [user.id, titleFromPrompt(prompt)])
+      conversationId = created.rows[0]?.id ?? null
+      if (!conversationId) return NextResponse.json({ error: 'Conversation could not be created.' }, { status: 500 })
+    }
+    await pool.query(
+      'insert into buddy_messages (owner_id, conversation_id, role, content, model_used) values ($1, $2, $3, $4, null), ($1, $2, $5, $6, $7)',
+      [user.id, conversationId, 'user', prompt, 'assistant', reply, model],
+    )
+  } catch {
+    return NextResponse.json({ error: 'Conversation could not be saved.' }, { status: 500 })
+  }
+  return NextResponse.json({ ...result, conversationId })
 }
