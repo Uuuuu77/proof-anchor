@@ -12,6 +12,9 @@ const MAX_PROMPT_LENGTH = 12000
 const MAX_HISTORY_MESSAGES = 20
 const MAX_HISTORY_CHARS = 24000
 const ESTIMATED_CALL_USD = 0.001
+// Current production model IDs. Provider keys can override them without a code change.
+const DEFAULT_GROQ_MODEL = 'openai/gpt-oss-120b'
+const DEFAULT_GOOGLE_MODEL = 'gemini-3.8-flash'
 
 type HistoryTurn = { role: 'user' | 'assistant'; content: string }
 
@@ -132,8 +135,17 @@ async function logAction(ownerId: string, actionType: string, detail: Record<str
   await restInsert('buddy_actions', { owner_id: ownerId, action_type: actionType, detail_json: detail })
 }
 
+function groqModel() {
+  return Deno.env.get('GROQ_MODEL')?.trim() || DEFAULT_GROQ_MODEL
+}
+
+function googleModel() {
+  return Deno.env.get('GOOGLE_MODEL')?.trim() || DEFAULT_GOOGLE_MODEL
+}
+
 async function callTextProvider(provider: Provider, prompt: string, history: HistoryTurn[]) {
   if (provider === 'groq') {
+    const model = groqModel()
     const messages = [
       ...history.map((turn) => ({ role: turn.role, content: turn.content })),
       { role: 'user', content: prompt },
@@ -141,25 +153,27 @@ async function callTextProvider(provider: Provider, prompt: string, history: His
     const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       headers: { Authorization: `Bearer ${Deno.env.get('GROQ_API_KEY')}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: 'llama-3.3-70b-versatile', temperature: 0, messages }),
+      body: JSON.stringify({ model, temperature: 0, messages }),
     })
     const data = await response.json()
     if (!response.ok) throw new Error(data?.error?.message ?? 'Groq request failed')
-    return { text: data.choices?.[0]?.message?.content ?? '', model: 'groq/llama-3.3-70b-versatile' }
+    return { text: data.choices?.[0]?.message?.content ?? '', model: `groq/${model}` }
   }
 
+  const model = googleModel()
   const contents = [
     ...history.map((turn) => ({ role: turn.role === 'assistant' ? 'model' : 'user', parts: [{ text: turn.content }] })),
     { role: 'user', parts: [{ text: prompt }] },
   ]
-  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${Deno.env.get('GOOGLE_AI_API_KEY')}`, {
+  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${Deno.env.get('GOOGLE_AI_API_KEY')}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ contents, generationConfig: { temperature: 0 } }),
+    // Gemini 3.6 and later ignore temperature and will reject it in a future release.
+    body: JSON.stringify({ contents }),
   })
   const data = await response.json()
   if (!response.ok) throw new Error(data?.error?.message ?? 'Google AI request failed')
-  return { text: data.candidates?.[0]?.content?.parts?.[0]?.text ?? '', model: 'google/gemini-2.0-flash' }
+  return { text: data.candidates?.[0]?.content?.parts?.[0]?.text ?? '', model: `google/${model}` }
 }
 
 serve(async (request) => {

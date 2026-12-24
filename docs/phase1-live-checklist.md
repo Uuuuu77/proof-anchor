@@ -11,6 +11,8 @@ State on 2026-12-22: steps 2 and 3 are applied, and step 4 is deployed with a co
 
 Set the Edge secrets for `buddy-chat` in the Supabase dashboard:
 `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `BUDDY_ALLOWED_EMAIL`, `GROQ_API_KEY`, `GOOGLE_AI_API_KEY`.
+Optional model overrides: `GROQ_MODEL` (default `openai/gpt-oss-120b`) and
+`GOOGLE_MODEL` (default `gemini-3.8-flash`).
 Check both provider keys first. The old live function reported both as invalid.
 
 ```bash
