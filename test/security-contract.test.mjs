@@ -13,6 +13,8 @@ const nextConfig = fs.readFileSync('next.config.ts', 'utf8')
 const browserClient = fs.readFileSync('src/integrations/supabase/client.ts', 'utf8')
 const callbackRoute = fs.readFileSync('src/app/auth/callback/route.ts', 'utf8')
 const app = fs.readFileSync('src/components/shell/AppShell.tsx', 'utf8')
+const rootLayout = fs.readFileSync('src/app/layout.tsx', 'utf8')
+const themeProvider = fs.readFileSync('src/components/theme/ThemeProvider.tsx', 'utf8')
 
 function walk(dir) {
   const out = []
@@ -77,6 +79,16 @@ test('proxy enforces membership, a per-request CSP nonce and HSTS', () => {
   assert.match(proxy, /set\('Content-Security-Policy', csp\)/)
   assert.match(nextConfig, /Strict-Transport-Security/)
   assert.doesNotMatch(nextConfig, /Content-Security-Policy-Report-Only/)
+})
+
+test('the inline theme script gets the same nonce as the CSP header', () => {
+  // next-themes writes an inline script before paint. Without a nonce the
+  // policy blocks it and the first paint uses the wrong theme.
+  assert.match(rootLayout, /headers\(\)/)
+  assert.match(rootLayout, /get\('x-nonce'\)/)
+  assert.match(rootLayout, /<ThemeProvider nonce=\{nonce\}>/)
+  assert.match(themeProvider, /nonce=\{nonce\}/)
+  assert.match(themeProvider, /nonce\?: string/)
 })
 
 test('the new migration is additive, uses RLS and exposes only SECURITY INVOKER RPCs', () => {

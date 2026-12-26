@@ -52,13 +52,54 @@ test('callback exchanges the code once, sets the session cookie and redirects to
   assert.match(joined, /Max-Age=3600/)
 })
 
-test('callback never redirects off-site and defaults to /chat', async () => {
-  callbackRoute.reset()
-  for (const next of ['//evil.example', 'https://evil.example', '/chat']) {
-    const response = await callback(new Request(`http://localhost/auth/callback?code=code-${encodeURIComponent(next)}&next=${encodeURIComponent(next)}`))
-    assert.equal(response.status, 307)
-    assert.equal(response.headers.get('location'), 'http://localhost/chat')
+const OFF_SITE_NEXT = [
+  '//evil.example',
+  '//evil.example/chat',
+  '///evil.example',
+  'https://evil.example',
+  'https:/evil.example',
+  'javascript:alert(1)',
+  '/\\evil.example',
+  '/\\/evil.example',
+  '\\evil.example',
+  '\\/evil.example',
+  '/\t/evil.example',
+  '/\n/evil.example',
+  ' /settings',
+  '/ /evil.example',
+  '//user@evil.example',
+]
+
+test('safeNext returns /chat for every off-site or malformed candidate', () => {
+  const { safeNext } = callbackRoute.module
+  for (const next of OFF_SITE_NEXT) {
+    assert.equal(safeNext(next, 'http://localhost'), '/chat', `expected /chat for ${JSON.stringify(next)}`)
   }
+  assert.equal(safeNext(null, 'http://localhost'), '/chat')
+  assert.equal(safeNext('', 'http://localhost'), '/chat')
+})
+
+test('safeNext keeps a normalised on-site path with query and hash', () => {
+  const { safeNext } = callbackRoute.module
+  assert.equal(safeNext('/settings', 'http://localhost'), '/settings')
+  assert.equal(safeNext('/chat?tab=1#top', 'http://localhost'), '/chat?tab=1#top')
+  assert.equal(safeNext('/a/b', 'https://proof-anchor.vercel.app'), '/a/b')
+})
+
+test('callback never redirects off-site from a backslash or an absolute host', async () => {
+  callbackRoute.reset()
+  for (const next of OFF_SITE_NEXT) {
+    const response = await callback(new Request(`http://localhost/auth/callback?code=code-1&next=${encodeURIComponent(next)}`))
+    assert.equal(response.status, 307)
+    assert.equal(response.headers.get('location'), 'http://localhost/chat', `expected /chat for ${JSON.stringify(next)}`)
+  }
+})
+
+test('callback keeps a valid on-site next path', async () => {
+  callbackRoute.reset()
+  const response = await callback(new Request('http://localhost/auth/callback?code=code-1&next=%2Fchat%3Ftab%3D1'))
+  assert.equal(response.status, 307)
+  assert.equal(response.headers.get('location'), 'http://localhost/chat?tab=1')
 })
 
 test('callback exchange failure redirects to sign-in with an error and no session cookie', async () => {
