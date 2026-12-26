@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { calculateTokenCostUsd, checkEgress, checkKillSwitch, classifyRisk, denyPaths, enforceBudget, validateBrief } from '../src/lib/policy/index.ts'
+import { calculateTokenCostUsd, checkEgress, checkKillSwitch, classifyRisk, denyPaths, enforceBudget, validateBrief } from '../src/server/policy/index.ts'
 import { parseBudFile, validateBud, loadBuds, REQUIRED_FIELDS } from '../scripts/seed-buds.mjs'
 import fs from 'node:fs'
 

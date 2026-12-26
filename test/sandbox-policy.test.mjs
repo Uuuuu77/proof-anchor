@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { checkEgress } from '../src/lib/policy/egress.ts'
+import { checkEgress } from '../src/server/policy/egress.ts'
 import {
   SANDBOX_EGRESS_HOSTS,
   SANDBOX_PROVIDER,
@@ -9,7 +9,7 @@ import {
   checkProviderBroker,
   planControlPlanePush,
   routePrompt,
-} from '../src/lib/policy/sandbox.ts'
+} from '../src/server/policy/sandbox.ts'
 
 test('sandbox egress allowlist blocks an arbitrary domain', () => {
   for (const host of ['example.com', 'evil.example', 'pastebin.com', 'webhook.site']) {

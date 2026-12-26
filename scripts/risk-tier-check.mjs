@@ -1,7 +1,7 @@
 // Usage: node scripts/risk-tier-check.mjs file1 file2 ...
 // Or: CHANGED_FILES="a.ts b.ts" node scripts/risk-tier-check.mjs
 // Exits 0 when the highest tier is T0 or T1 (auto-fix allowed), 1 otherwise.
-import { classifyRisk } from '../src/lib/policy/risk.ts'
+import { classifyRisk } from '../src/server/policy/risk.ts'
 
 const files = process.argv.slice(2).length
   ? process.argv.slice(2)

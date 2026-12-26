@@ -1,5 +1,10 @@
 # BUDDY v8: Chat spend in the daily budget
 
+> **Superseded by v9 P0.** Chat now runs in `/api/chat`. The budget is reserved
+> before the call and settled through `buddy_start_chat_turn` and
+> `buddy_finish_chat_turn`; the policy copy and Edge gateway are gone. See
+> [buddy-v9-p0.md](buddy-v9-p0.md). This page is kept as history.
+
 Status: ready for review on branch `buddy-v8-chat-budget`. Fixes the chat
 budget gap found after the model ID refresh.
 

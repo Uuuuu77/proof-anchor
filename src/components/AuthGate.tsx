@@ -6,12 +6,12 @@ import { useAuth } from '@/hooks/useAuth'
 import { useApiFetch } from '@/hooks/useApiFetch'
 import { ApiError } from '@/lib/apiError'
 
-export default function AuthGate({ children }: { children: React.ReactNode }) {
+export default function AuthGate({ children, initialError = '' }: { children: React.ReactNode; initialError?: string }) {
   const { session, user, loading, signOut } = useAuth()
   const apiFetch = useApiFetch()
   const [busy, setBusy] = useState(false)
   const [authorized, setAuthorized] = useState<boolean | null>(null)
-  const [error, setError] = useState('')
+  const [error, setError] = useState(initialError)
 
   useEffect(() => {
     let active = true

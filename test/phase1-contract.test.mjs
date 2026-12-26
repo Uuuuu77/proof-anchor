@@ -4,8 +4,9 @@ import fs from 'node:fs'
 import { execFileSync } from 'node:child_process'
 
 const migration = fs.readFileSync('supabase/migrations/20261222120000_buddy_v7_phase1_foundations.sql', 'utf8')
+const v9Migration = fs.readFileSync('supabase/migrations/20261226130000_buddy_v9_p0_runtime.sql', 'utf8')
 const edge = fs.readFileSync('supabase/functions/buddy-chat/index.ts', 'utf8')
-const chatRoute = fs.readFileSync('src/app/api/buddy/chat/route.ts', 'utf8')
+const chatRoute = fs.readFileSync('src/app/api/chat/route.ts', 'utf8')
 const settingsRoute = fs.readFileSync('src/app/api/workspace/settings/route.ts', 'utf8')
 const chip = fs.readFileSync('src/components/shell/KillSwitchChip.tsx', 'utf8')
 const bud = fs.readFileSync('buds/coding/BUD.md', 'utf8')
@@ -43,56 +44,56 @@ test('memories gain provenance columns with a source check', () => {
   assert.match(migration, /CHECK \(source IN \('john_stated','repo_observed','web','tool_output','agent_inferred'\)\)/)
 })
 
-test('the gateway calls checkKillSwitch and enforceBudget before any model call', () => {
-  assert.match(edge, /import \{[^}]*checkKillSwitch[^}]*enforceBudget[^}]*\} from '\.\/policy\/index\.ts'/)
-  const killAt = edge.indexOf('checkKillSwitch(settings)')
-  const budgetAt = edge.indexOf('enforceBudget({')
-  const callAt = edge.indexOf('await callTextProvider(')
-  assert.ok(killAt > 0 && budgetAt > 0 && callAt > 0)
-  assert.ok(killAt < callAt, 'kill switch must run before the provider call')
-  assert.ok(budgetAt < callAt, 'budget must run before the provider call')
-  assert.match(edge, /paused: true/)
-  assert.match(edge, /budget_exceeded: true/)
-  assert.match(edge, /buddy_buds\?owner_id=eq\./, 'gateway must read the Bud registry')
-  assert.match(edge, /buddy_settings\?owner_id=eq\./, 'gateway must read settings')
+test('P0 budget, rate limit and kill switch live in the atomic start-turn RPC', () => {
+  assert.match(v9Migration, /CREATE OR REPLACE FUNCTION public\.buddy_start_chat_turn/)
+  assert.match(v9Migration, /FROM public\.buddy_settings[\s\S]*FOR UPDATE/)
+  assert.match(v9Migration, /kill_switch IS DISTINCT FROM false/)
+  assert.match(v9Migration, /interval '1 minute'[\s\S]*v_recent >= 20/)
+  assert.match(v9Migration, /RETURN jsonb_build_object\('allowed', false, 'code', 'rate_limited'/)
+  assert.match(v9Migration, /SUM\(amount_usd\) FROM public\.buddy_budget_reservations/)
+  assert.match(v9Migration, /RETURN jsonb_build_object\('allowed', false, 'code', 'budget'/)
+  assert.match(v9Migration, /INSERT INTO public\.buddy_messages \(owner_id, conversation_id, role, content\)/)
+  assert.match(v9Migration, /CREATE OR REPLACE FUNCTION public\.buddy_finish_chat_turn/)
+  assert.match(v9Migration, /INSERT INTO public\.buddy_messages \(owner_id, conversation_id, role, content, model_used\)/)
+  assert.match(v9Migration, /INSERT INTO public\.buddy_task_events \(owner_id, event_type, payload, cost_usd\)/)
+  assert.match(v9Migration, /CREATE OR REPLACE FUNCTION public\.buddy_fail_chat_turn/)
+  assert.match(v9Migration, /SECURITY INVOKER/)
+  assert.match(v9Migration, /GRANT EXECUTE ON FUNCTION public\.buddy_start_chat_turn[^\n]*TO authenticated/)
 })
 
-test('the gateway policy copy matches src/lib/policy exactly', () => {
-  const source = fs.readdirSync('src/lib/policy').filter((name) => name.endsWith('.ts')).sort()
-  const copy = fs.readdirSync('supabase/functions/buddy-chat/policy').filter((name) => name.endsWith('.ts')).sort()
-  assert.deepEqual(copy, source)
-  for (const name of source) {
-    assert.equal(
-      fs.readFileSync(`supabase/functions/buddy-chat/policy/${name}`, 'utf8'),
-      fs.readFileSync(`src/lib/policy/${name}`, 'utf8'),
-      `${name} drifted. Run npm run sync:policy.`,
-    )
-  }
+test('one backend: the Edge gateway is a deny-all stub with no policy copy', () => {
+  assert.match(edge, /Deno\.serve/)
+  assert.match(edge, /status: 401/)
+  assert.doesNotMatch(edge, /FIRECRAWL|api\.groq\.com|generativelanguage|auth\/v1\/user|SERVICE_ROLE|from '/)
+  assert.equal(fs.existsSync('supabase/functions/buddy-chat/policy'), false)
+  assert.equal(fs.existsSync('scripts/sync-edge-policy.mjs'), false)
+  assert.equal(fs.existsSync('supabase/functions/buddy-model-health'), false)
+  const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'))
+  assert.equal('sync:policy' in pkg.scripts, false)
 })
 
-test('the gateway imports only its own files and https modules', () => {
-  assert.ok([...edge.matchAll(/from '([^']+)'/g)].length >= 2, 'expected at least two imports')
-  for (const spec of edge.matchAll(/from '([^']+)'/g)) {
-    assert.ok(spec[1].startsWith('./') || spec[1].startsWith('https://'), `unsafe import: ${spec[1]}`)
-  }
+test('chat route checks the owner and kill switch before starting a turn', () => {
+  const ownerAt = chatRoute.indexOf('requireOwner()')
+  const parseAt = chatRoute.indexOf('parseJson(request, ChatBodySchema)')
+  const policyAt = chatRoute.indexOf('loadChatPolicy(owner.supabase, owner.userId)')
+  const killAt = chatRoute.indexOf('checkKillSwitch(policy.settings)')
+  const rpcAt = chatRoute.indexOf("rpc('buddy_start_chat_turn'")
+  assert.ok(ownerAt > 0 && parseAt > 0 && policyAt > 0 && killAt > 0 && rpcAt > 0)
+  assert.ok(ownerAt < parseAt, 'owner check must run before body parsing')
+  assert.ok(parseAt < policyAt && policyAt < killAt && killAt < rpcAt, 'policy checks must run before the start RPC')
+  assert.match(chatRoute, /paused: true/)
+  assert.match(chatRoute, /budget_exceeded: true/)
+  assert.match(chatRoute, /rpc\('buddy_finish_chat_turn'/)
+  assert.match(chatRoute, /rpc\('buddy_fail_chat_turn'/)
+  assert.match(chatRoute, /text\/event-stream/)
 })
 
-test('the gateway keeps the session and allowlist checks first', () => {
-  const authAt = edge.indexOf('auth/v1/user')
-  const killAt = edge.indexOf('checkKillSwitch(settings)')
-  assert.ok(authAt > 0 && killAt > 0 && authAt < killAt)
-  assert.match(edge, /return json\(\{ error: 'Unauthorized' \}, 401\)/)
-})
-
-test('the chat route forwards paused and budget states without hiding them', () => {
-  assert.match(chatRoute, /if \(result\.paused === true\) return NextResponse\.json\(\{[^}]*paused: true \}, \{ status: 503 \}\)/)
-  assert.match(chatRoute, /if \(result\.budget_exceeded === true\) return NextResponse\.json\(\{[^}]*budget_exceeded: true \}, \{ status: 429 \}\)/)
-})
-
-test('the settings route requires an allowlisted user and writes the kill switch event', () => {
-  assert.match(settingsRoute, /requireBuddyUser\(request\)/)
-  assert.match(settingsRoute, /typeof body\.killSwitch !== 'boolean'/)
-  assert.match(settingsRoute, /insert into buddy_task_events/)
+test('the settings route requires the owner, validates the body and audits the change', () => {
+  assert.match(settingsRoute, /requireOwner\(\)/)
+  assert.match(settingsRoute, /SettingsSchema = z\.object\(\{ killSwitch: z\.boolean\(\) \}\)/)
+  assert.match(settingsRoute, /isSameOrigin\(request\)/)
+  assert.match(settingsRoute, /parseJson\(request, SettingsSchema\)/)
+  assert.match(settingsRoute, /from\('buddy_task_events'\)\.insert/)
   assert.match(settingsRoute, /checkKillSwitch\(\{ kill_switch: row\.kill_switch \}\)/)
 })
 
@@ -100,8 +101,8 @@ test('the shell reads the kill switch and the write stays routed for U6', () => 
   assert.match(chip, /fetch\('\/api\/workspace\/settings'/)
   assert.match(chip, /Kill switch/)
   assert.match(chip, /'unknown'/, 'a failed read must show unknown, never off')
-  assert.match(settingsRoute, /method === 'PUT'|export async function PUT/)
-  assert.match(settingsRoute, /typeof body\.killSwitch !== 'boolean'/)
+  assert.match(settingsRoute, /export async function PUT/)
+  assert.match(settingsRoute, /SettingsSchema = z\.object\(\{ killSwitch: z\.boolean\(\) \}\)/)
 })
 
 test('the coding Bud file declares every frontmatter field', () => {

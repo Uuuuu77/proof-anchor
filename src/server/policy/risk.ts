@@ -15,6 +15,8 @@ export const RISK_RULES: RiskRule[] = [
     tier: 'T3',
     rule: 'auth',
     patterns: [
+      'src/server/auth/**',
+      'src/server/db/**',
       'src/lib/server/auth.ts',
       'src/proxy.ts',
       'src/components/AuthGate.tsx',
@@ -54,7 +56,7 @@ export const RISK_RULES: RiskRule[] = [
   {
     tier: 'T3',
     rule: 'policy',
-    patterns: ['src/lib/policy/**'],
+    patterns: ['src/server/policy/**', 'src/lib/policy/**'],
   },
   {
     tier: 'T3',
@@ -89,7 +91,7 @@ export const RISK_RULES: RiskRule[] = [
   {
     tier: 'T2',
     rule: 'database-queries',
-    patterns: ['src/lib/server/**', 'scripts/**'],
+    patterns: ['src/server/**', 'src/lib/server/**', 'scripts/**'],
   },
   {
     tier: 'T0',

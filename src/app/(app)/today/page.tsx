@@ -1,6 +1,10 @@
+import { redirect } from 'next/navigation'
 import { EmptyState } from '@/components/shell/EmptyState'
+import { requireOwner } from '@/server/auth'
 
-export default function TodayPage() {
+export default async function TodayPage() {
+  const auth = await requireOwner()
+  if (auth.ok === false) redirect('/sign-in')
   return (
     <EmptyState
       phase="U2"

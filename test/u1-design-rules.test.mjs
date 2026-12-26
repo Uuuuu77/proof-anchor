@@ -42,7 +42,7 @@ test('U1 ships the six destinations and redirects the root to /today', () => {
   for (const route of ['today', 'chat', 'work', 'code', 'library', 'settings']) {
     assert.equal(fs.existsSync(path.join('src', 'app', '(app)', route, 'page.tsx')), true, `${route} page is missing`)
   }
-  assert.match(fs.readFileSync('src/app/page.tsx', 'utf8'), /redirect\('\/today'\)/)
+  assert.match(fs.readFileSync('src/app/page.tsx', 'utf8'), /redirect\('\/chat'\)/)
   assert.equal(fs.existsSync('src/App.tsx'), false, 'the old single client App must be gone')
   assert.equal(fs.existsSync('src/app/page-client.tsx'), false, 'the old client entry must be gone')
   assert.equal(fs.existsSync('src/App.css'), false, 'App.css must be gone')
@@ -50,7 +50,7 @@ test('U1 ships the six destinations and redirects the root to /today', () => {
 
 test('U1 declares the manifest, viewport, icon files and maskable icon', () => {
   const manifest = fs.readFileSync('src/app/manifest.ts', 'utf8')
-  assert.match(manifest, /start_url: '\/today'/)
+  assert.match(manifest, /start_url: '\/chat'/)
   assert.match(manifest, /display: 'standalone'/)
   for (const icon of ['/icons/icon-192.png', '/icons/icon-512.png', '/icons/icon-maskable-512.png']) {
     assert.match(manifest, new RegExp(icon.replace(/[/.]/g, '\\$&')))

@@ -37,16 +37,15 @@ test('U0 keeps one lockfile, renames the package and prunes unused dependencies'
   assert.equal(fs.readFileSync('vercel.json', 'utf8').includes('bun'), false)
 })
 
-test('U0 removes window.prompt and states why project creation is disabled', () => {
+test('U0 removes window.prompt and hides the unfinished project-create action', () => {
   assert.equal(fs.existsSync('src/App.tsx'), false)
   assert.doesNotMatch(shell, /window\.prompt|\bprompt\(/)
-  assert.match(shell, /New project <small>Coming in U5<\/small>/)
-  assert.match(shell, /title="Creating a project from the UI is queued for U5\."/)
+  assert.doesNotMatch(shell, /New project|Coming in U5|disabled/)
 })
 
 test('U0 uses one local check command and no GitHub workflow', () => {
   assert.equal(fs.existsSync('.github/workflows'), false)
-  assert.equal(pkg.scripts.ci, 'npm test && npm run gate:regression && npm run build')
+  assert.equal(pkg.scripts.ci, 'npm test && npm run gate:regression && npm run lint && npm run typecheck && npm run build')
 })
 
 test('CI config runs the local check command on the free AppVeyor plan', () => {

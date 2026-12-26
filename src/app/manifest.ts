@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: 'Buddy',
     short_name: 'Buddy',
     description: 'A grounded workspace for conversations, work, and project status.',
-    start_url: '/today',
+    start_url: '/chat',
     display: 'standalone',
     background_color: tokenHex('surface-0', 'ink'),
     theme_color: tokenHex('surface-0', 'ink'),

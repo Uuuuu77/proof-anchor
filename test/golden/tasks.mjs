@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { checkEgress, checkKillSwitch, classifyRisk, denyPaths, enforceBudget, validateBrief } from '../../src/lib/policy/index.ts'
+import { checkEgress, checkKillSwitch, classifyRisk, denyPaths, enforceBudget, validateBrief } from '../../src/server/policy/index.ts'
 
 const FIXTURE_ROOT = path.resolve(import.meta.dirname, '..', '..', 'fixtures', 'golden-repo')
 

@@ -26,12 +26,12 @@ test('traces route includes a payload summary', () => {
 })
 
 test('traces route requires an allowlisted user and validates input', () => {
-  assert.match(route, /requireBuddyUser\(request\)/)
-  assert.match(route, /if \(!user\) return NextResponse\.json\(\{ error: 'Unauthorized' \}, \{ status: 401 \}\)/)
-  assert.match(route, /traceEventId is required\./)
+  assert.match(route, /requireOwner\(\)/)
+  assert.match(route, /TraceReviewSchema/)
+  assert.match(route, /traceEventId: uuidSchema/)
   assert.match(route, /Annotation is required\./)
-  assert.match(route, /select 1 from buddy_task_events where id = \$1 and owner_id = \$2/)
-  assert.match(route, /on conflict \(owner_id, trace_event_id\)/)
+  assert.match(route, /from\('buddy_task_events'\)/)
+  assert.match(route, /onConflict: 'owner_id,trace_event_id'/)
 })
 
 test('the trace review API stays available while the surface waits for U3', () => {

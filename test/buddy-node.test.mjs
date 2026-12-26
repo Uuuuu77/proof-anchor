@@ -111,7 +111,7 @@ test('phase 6 migration, node route and UI expose node status with RLS and auth'
   assert.match(migration, /'queued'/)
 
   const route = fs.readFileSync('src/app/api/workspace/nodes/route.ts', 'utf8')
-  assert.match(route, /requireBuddyUser\(request\)/)
+  assert.match(route, /requireOwner\(\)/)
   assert.match(route, /runNodesGet\(\{/)
   assert.match(route, /runNodesPost\(\{/)
 

@@ -1,6 +1,10 @@
+import { redirect } from 'next/navigation'
 import { EmptyState } from '@/components/shell/EmptyState'
+import { requireOwner } from '@/server/auth'
 
-export default function WorkPage() {
+export default async function WorkPage() {
+  const auth = await requireOwner()
+  if (auth.ok === false) redirect('/sign-in')
   return (
     <EmptyState
       phase="U3"

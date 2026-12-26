@@ -1,11 +1,8 @@
-import { CalendarDays, Library, ListChecks, MessageSquare, Settings2, Terminal } from 'lucide-react'
+import { MessageSquare } from 'lucide-react'
 
-// The six top-level destinations. No other top-level destination is added.
+// Only destinations that work are listed. The Today, Work, Code, Library and
+// Settings pages are still placeholders, so their nav items stay hidden until
+// those phases make them useful. No link here may lead to an empty page.
 export const DESTINATIONS = [
-  { href: '/today', label: 'Today', icon: CalendarDays },
   { href: '/chat', label: 'Chat', icon: MessageSquare },
-  { href: '/work', label: 'Work', icon: ListChecks },
-  { href: '/code', label: 'Code', icon: Terminal },
-  { href: '/library', label: 'Library', icon: Library },
-  { href: '/settings', label: 'Settings', icon: Settings2 },
 ] as const

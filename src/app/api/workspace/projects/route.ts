@@ -1,24 +1,53 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { Pool } from 'pg'
-import { requireBuddyUser } from '@/lib/server/auth'
+import { z } from 'zod'
+import { isSameOrigin, requireOwner } from '@/server/auth'
+import { apiError, authFailureResponse, failureResponse } from '@/server/respond'
+import { parseJson } from '@/server/validate'
 
-const pool = new Pool({ connectionString: process.env.POSTGRES_PRISMA_URL ?? process.env.POSTGRES_URL })
+const ProjectSchema = z.object({
+  name: z.string().trim().min(1, 'Project name is required.').max(120, 'Project name is too long.'),
+  description: z.string().trim().max(1000, 'Description is too long.').optional(),
+})
 
-export async function GET(request: NextRequest) {
-  const user = await requireBuddyUser(request)
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const { rows } = await pool.query('select id, name, slug, description, repo, created_at from buddy_projects where owner_id = $1 order by created_at asc', [user.id])
-  return NextResponse.json(rows)
+export async function GET() {
+  const auth = await requireOwner()
+  if (auth.ok === false) return authFailureResponse(auth)
+  const { owner } = auth
+  try {
+    const { data, error } = await owner.supabase
+      .from('buddy_projects')
+      .select('id,name,slug,description,repo,created_at')
+      .eq('owner_id', owner.userId)
+      .order('created_at', { ascending: true })
+    if (error) return apiError(503, 'database_down', 'Projects could not be loaded.', 'Try again in a moment.')
+    return NextResponse.json(data ?? [])
+  } catch {
+    return apiError(503, 'database_down', 'Projects could not be loaded.', 'Try again in a moment.')
+  }
 }
 
 export async function POST(request: NextRequest) {
-  const user = await requireBuddyUser(request)
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const body = await request.json()
-  const name = typeof body.name === 'string' ? body.name.trim().slice(0, 120) : ''
-  const description = typeof body.description === 'string' ? body.description.trim().slice(0, 1000) : ''
-  if (!name) return NextResponse.json({ error: 'Project name is required.' }, { status: 400 })
+  const auth = await requireOwner()
+  if (auth.ok === false) return authFailureResponse(auth)
+  const { owner } = auth
+
+  if (!isSameOrigin(request)) {
+    return apiError(403, 'bad_origin', 'This request came from another site.', 'Use the Buddy app directly.')
+  }
+  const parsed = await parseJson(request, ProjectSchema)
+  if (parsed.ok === false) return failureResponse(parsed)
+  const { name, description = '' } = parsed.data
   const slug = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${Date.now().toString(36)}`
-  const { rows } = await pool.query('insert into buddy_projects (owner_id, name, slug, description) values ($1, $2, $3, $4) returning id, name, slug, description, repo, created_at', [user.id, name, slug, description])
-  return NextResponse.json(rows[0], { status: 201 })
+
+  try {
+    const { data, error } = await owner.supabase
+      .from('buddy_projects')
+      .insert({ owner_id: owner.userId, name, slug, description })
+      .select('id,name,slug,description,repo,created_at')
+      .single()
+    if (error || !data) return apiError(503, 'database_down', 'Project could not be saved.', 'Try again in a moment.')
+    return NextResponse.json(data, { status: 201 })
+  } catch {
+    return apiError(503, 'database_down', 'Project could not be saved.', 'Try again in a moment.')
+  }
 }

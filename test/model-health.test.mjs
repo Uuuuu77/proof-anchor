@@ -1,12 +1,9 @@
-// Offline tests for the model health check: the edge probe function, the
-// database-free helpers, the Next route with a stubbed pg, and the wiring.
+// Model health helpers and the owner-only Next route. Provider probes run
+// through the real models module with stubbed provider fetch.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
-import { pathToFileURL } from 'node:url'
-import { jsonResponse, loadRoute, withFetch } from './helpers/route-harness.mjs'
+import { loadRoute, withFetch, jsonResponse } from './helpers/route-harness.mjs'
+import { createFakeSupabase, queryCalls } from './helpers/fakeSupabase.mjs'
 import {
   MODEL_HEALTH_INTERVAL_MS,
   buildModelHealthState,
@@ -14,178 +11,12 @@ import {
   parseProbeResults,
 } from '../src/lib/modelHealth.ts'
 
-// --- Edge Function probe, loaded with the Deno import removed and fetch stubbed. ---
+const OWNER_ID = '11111111-1111-4111-8111-111111111111'
+process.env.GROQ_API_KEY = 'groq-test-key'
+process.env.GOOGLE_AI_API_KEY = 'google-test-key'
+delete process.env.GROQ_MODEL
+delete process.env.GOOGLE_MODEL
 
-const edgePath = path.resolve('supabase/functions/buddy-model-health/index.ts')
-const DENO_IMPORT = "import { serve } from 'https://deno.land/std@0.224.0/http/server.ts'\n"
-let source = fs.readFileSync(edgePath, 'utf8')
-assert.ok(source.includes(DENO_IMPORT), 'health gateway Deno import changed; update this test')
-source = source.replace(DENO_IMPORT, '')
-
-const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'buddy-health-'))
-const tmpFile = path.join(tmpDir, 'index.ts')
-fs.writeFileSync(tmpFile, source)
-
-let handler
-const env = {
-  SUPABASE_URL: 'https://project.supabase.test',
-  SUPABASE_SERVICE_ROLE_KEY: 'service-key',
-  BUDDY_ALLOWED_EMAIL: 'john@example.com',
-  GROQ_API_KEY: 'groq-key',
-  GOOGLE_AI_API_KEY: 'google-key',
-}
-globalThis.Deno = { env: { get: (name) => env[name] } }
-globalThis.serve = (fn) => { handler = fn }
-await import(pathToFileURL(tmpFile).href)
-fs.rmSync(tmpDir, { recursive: true, force: true })
-assert.equal(typeof handler, 'function', 'health gateway did not call serve')
-
-const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
-const DEFAULT_USER = { id: 'user-1', email: 'john@example.com' }
-
-function stubEdgeFetch(state) {
-  const calls = []
-  globalThis.fetch = async (url, init = {}) => {
-    const href = String(url)
-    calls.push({
-      url: href,
-      method: init.method ?? 'GET',
-      headers: init.headers ?? {},
-      body: init.body ? JSON.parse(init.body) : undefined,
-    })
-    if (href.endsWith('/auth/v1/user')) {
-      if (state.authResponse) return state.authResponse
-      return json(state.user ?? DEFAULT_USER)
-    }
-    if (href.includes('api.groq.com')) return state.groq ? state.groq() : json({ error: { message: 'groq down' } }, 500)
-    if (href.includes('generativelanguage.googleapis.com')) return state.google ? state.google() : json({ error: { message: 'google down' } }, 500)
-    throw new Error(`unexpected fetch: ${href}`)
-  }
-  return calls
-}
-
-function edgeRequest(method = 'POST') {
-  return { method, headers: new Headers({ Authorization: 'Bearer session-token' }) }
-}
-
-const providerCalls = (calls) => calls.filter((call) => call.url.includes('api.groq.com') || call.url.includes('generativelanguage.googleapis.com'))
-
-test('both providers pass and the probe uses the default model IDs', async () => {
-  const calls = stubEdgeFetch({
-    groq: () => json({ choices: [{ message: { content: 'OK' } }] }),
-    google: () => json({ candidates: [{ content: { parts: [{ text: 'thinking', thought: true }, { text: 'OK' }] } }] }),
-  })
-  const response = await handler(edgeRequest())
-  assert.equal(response.status, 200)
-  const body = await response.json()
-  assert.deepEqual(body.providers.map((item) => [item.provider, item.model, item.status, item.error]), [
-    ['groq', 'openai/gpt-oss-120b', 'pass', null],
-    ['google', 'gemini-3.8-flash', 'pass', null],
-  ])
-  assert.ok(body.providers.every((item) => typeof item.latencyMs === 'number' && item.latencyMs >= 0))
-
-  const providers = providerCalls(calls)
-  assert.equal(providers.length, 2)
-  const groq = providers.find((call) => call.url.includes('api.groq.com'))
-  assert.equal(groq.body.model, 'openai/gpt-oss-120b')
-  assert.match(groq.body.messages[0].content, /OK/)
-  assert.equal(groq.headers.Authorization, 'Bearer groq-key')
-  const google = providers.find((call) => call.url.includes('generativelanguage.googleapis.com'))
-  assert.match(google.url, /\/models\/gemini-3\.8-flash:generateContent/)
-  assert.match(google.body.contents[0].parts[0].text, /OK/)
-})
-
-test('model secrets override the probed model IDs', async () => {
-  env.GROQ_MODEL = 'test-groq-model'
-  env.GOOGLE_MODEL = 'test-google-model'
-  try {
-    const calls = stubEdgeFetch({
-      groq: () => json({ choices: [{ message: { content: 'OK' } }] }),
-      google: () => json({ candidates: [{ content: { parts: [{ text: 'OK' }] } }] }),
-    })
-    const response = await handler(edgeRequest())
-    assert.equal(response.status, 200)
-    const body = await response.json()
-    assert.deepEqual(body.providers.map((item) => item.model), ['test-groq-model', 'test-google-model'])
-    const providers = providerCalls(calls)
-    assert.equal(providers.find((call) => call.url.includes('api.groq.com')).body.model, 'test-groq-model')
-    assert.match(providers.find((call) => call.url.includes('generativelanguage.googleapis.com')).url, /\/models\/test-google-model:generateContent/)
-  } finally {
-    delete env.GROQ_MODEL
-    delete env.GOOGLE_MODEL
-  }
-})
-
-test('a Groq model error is a fail with a clean message while Google passes', async () => {
-  const calls = stubEdgeFetch({
-    groq: () => json({ error: { message: '  The model\n`openai/gpt-oss-120b` does not exist.  ' } }, 404),
-    google: () => json({ candidates: [{ content: { parts: [{ text: 'OK' }] } }] }),
-  })
-  const response = await handler(edgeRequest())
-  assert.equal(response.status, 200)
-  const body = await response.json()
-  const groq = body.providers.find((item) => item.provider === 'groq')
-  const google = body.providers.find((item) => item.provider === 'google')
-  assert.equal(groq.status, 'fail')
-  assert.equal(groq.error, 'The model `openai/gpt-oss-120b` does not exist.')
-  assert.equal(google.status, 'pass')
-  assert.equal(google.error, null)
-  assert.equal(providerCalls(calls).length, 2)
-})
-
-test('empty replies and provider errors fail each provider', async () => {
-  const calls = stubEdgeFetch({
-    groq: () => json({ choices: [{ message: { content: '   ' } }] }),
-    google: () => json({ error: { message: 'API key AIzaSecretKey123456 not valid. Pass key=mysecret again.' } }, 401),
-  })
-  const response = await handler(edgeRequest())
-  assert.equal(response.status, 200)
-  const body = await response.json()
-  const groq = body.providers.find((item) => item.provider === 'groq')
-  const google = body.providers.find((item) => item.provider === 'google')
-  assert.equal(groq.status, 'fail')
-  assert.equal(groq.error, 'Groq returned an empty reply.')
-  assert.equal(google.status, 'fail')
-  assert.equal(google.error, 'API key [redacted] not valid. Pass key=[redacted] again.')
-  assert.equal(providerCalls(calls).length, 2)
-})
-
-test('network errors and timeouts become failed results', async () => {
-  stubEdgeFetch({
-    groq: () => { throw new Error('error sending request for url (https://api.groq.com/openai/v1?key=gsk_secret123456)') },
-    google: () => {
-      const timeout = new Error('The operation was aborted due to timeout')
-      timeout.name = 'TimeoutError'
-      throw timeout
-    },
-  })
-  const response = await handler(edgeRequest())
-  assert.equal(response.status, 200)
-  const body = await response.json()
-  assert.equal(body.providers[0].status, 'fail')
-  assert.equal(body.providers[0].error, 'Groq request failed.')
-  assert.equal(body.providers[1].status, 'fail')
-  assert.equal(body.providers[1].error, 'No reply within 8 seconds.')
-})
-
-test('the health function requires the allowlisted session and POST', async () => {
-  let calls = stubEdgeFetch({ user: { id: 'user-1', email: 'other@example.com' } })
-  const wrongUser = await handler(edgeRequest())
-  assert.equal(wrongUser.status, 401)
-  assert.equal(providerCalls(calls).length, 0)
-
-  calls = stubEdgeFetch({ authResponse: new Response('', { status: 401 }) })
-  const noSession = await handler(edgeRequest())
-  assert.equal(noSession.status, 401)
-  assert.equal(providerCalls(calls).length, 0)
-
-  calls = stubEdgeFetch({})
-  const wrongMethod = await handler(edgeRequest('GET'))
-  assert.equal(wrongMethod.status, 405)
-  assert.equal(calls.length, 0)
-})
-
-// --- Builders and response validation. ---
 
 const NOW = Date.parse('2026-12-26T12:00:00Z')
 const row = (provider, status, ageMs, extra = {}) => ({
@@ -231,7 +62,7 @@ test('healthCheckDue is true for missing, invalid or older than 24 hours rows', 
 test('buildModelHealthState uses the latest row per provider and sets the overall state', () => {
   const rows = [
     row('groq', 'fail', 5 * 60_000),
-    row('groq', 'pass', 60_000, { checked_at: new Date(NOW - 60_000) }),
+    row('groq', 'pass', 60_000, { checked_at: new Date(NOW - 60_000).toISOString() }),
     row('google', 'pass', 30_000),
   ]
   const ok = buildModelHealthState(rows, NOW)
@@ -258,15 +89,10 @@ test('buildModelHealthState uses the latest row per provider and sets the overal
   assert.deepEqual(empty, { status: 'unknown', checkedAt: null, providers: [] })
 })
 
-// --- Next route with stubbed auth, pg and fetch. ---
+// --- Route behavior ---
 
 const route = await loadRoute('src/app/api/workspace/model-health/route.ts')
-const healthPost = route.handlers.POST
-const USER = { id: 'user-1', email: 'john@example.com', accessToken: 'session-token' }
-process.env.SUPABASE_URL = 'https://project.supabase.test'
-process.env.SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_test'
-delete process.env.SUPABASE_ANON_KEY
-
+const { GET: healthGet, POST: healthPost } = route.handlers
 const ROUTE_NOW = Date.now()
 const freshRow = (provider, status = 'pass', extra = {}) => ({
   provider,
@@ -281,305 +107,240 @@ const staleRow = (provider, extra = {}) => freshRow(provider, 'pass', {
   checked_at: new Date(ROUTE_NOW - MODEL_HEALTH_INTERVAL_MS - 60_000).toISOString(),
   ...extra,
 })
-const passProbe = (provider) => ({
-  provider,
-  model: provider === 'groq' ? 'openai/gpt-oss-120b' : 'gemini-3.8-flash',
-  status: 'pass',
-  error: null,
-  latencyMs: provider === 'groq' ? 120 : 240,
-})
-const healthRequest = () => new Request('http://localhost/api/workspace/model-health')
-const checkNowRequest = () => new Request('http://localhost/api/workspace/model-health', { method: 'POST' })
 
-test('model health route rejects a request without an allowlisted user', async () => {
+function setOwner(supabase) {
+  route.auth.setOwner({ userId: OWNER_ID, email: 'john@example.com', supabase })
+}
+
+function providerFetchFailures(list = {}) {
+  return (url) => {
+    if (url.includes('api.groq.com/openai/v1/models')) {
+      if (list.groqModels) return list.groqModels()
+      return jsonResponse({ data: [{ id: 'openai/gpt-oss-120b' }, { id: 'other-model' }] })
+    }
+    if (url.includes('api.groq.com/openai/v1/chat/completions')) {
+      if (list.groqChat) return list.groqChat()
+      return jsonResponse({ choices: [{ message: { content: 'OK' } }] })
+    }
+    if (url.includes('generativelanguage.googleapis.com/v1beta/models') && !url.includes(':generateContent')) {
+      if (list.googleModels) return list.googleModels()
+      return jsonResponse({ models: [{ name: 'models/gemini-3.8-flash' }] })
+    }
+    if (url.includes('generativelanguage.googleapis.com/v1beta/models/') && url.includes(':generateContent')) {
+      if (list.googleGenerate) return list.googleGenerate()
+      return jsonResponse({ candidates: [{ content: { parts: [{ text: 'thinking', thought: true }, { text: 'OK' }] } }] })
+    }
+    throw new Error(`unexpected fetch: ${url}`)
+  }
+}
+
+const healthRequest = () => new Request('http://localhost/api/workspace/model-health')
+const checkNowRequest = (headers = {}) => new Request('http://localhost/api/workspace/model-health', {
+  method: 'POST',
+  headers: { host: 'localhost', ...headers },
+})
+
+test('model health route rejects requests without the owner gate', async () => {
   route.reset()
-  route.auth.setRequireBuddyUser(async () => null)
-  const response = await route.handler(healthRequest())
-  assert.equal(response.status, 401)
-  assert.deepEqual(await response.json(), { error: 'Unauthorized' })
-  assert.equal(route.pg.calls.length, 0)
+  const get = await healthGet(healthRequest())
+  assert.equal(get.status, 401)
+  assert.equal((await get.json()).code, 'signed_out')
+  const post = await healthPost(checkNowRequest())
+  assert.equal(post.status, 401)
+  assert.equal((await post.json()).code, 'signed_out')
 })
 
 test('fresh passing rows return ok without a probe or insert', async () => {
   route.reset()
-  route.pg.handler = async () => ({
-    rows: [
-      freshRow('google'),
-      freshRow('groq'),
-    ],
-    rowCount: 2,
-  })
-  await withFetch(
-    async () => { throw new Error('a fresh state must not call the probe') },
-    async (calls) => {
-      const response = await route.handler(healthRequest())
-      assert.equal(response.status, 200)
-      const body = await response.json()
-      assert.equal(body.status, 'ok')
-      assert.equal(body.providers.length, 2)
-      assert.equal(calls.length, 0)
-      assert.equal(route.pg.calls.length, 1)
-      assert.match(route.pg.calls[0].sql, /from buddy_model_health where owner_id = \$1/)
-      assert.deepEqual(route.pg.calls[0].params, [USER.id])
+  const fake = createFakeSupabase({
+    handlers: {
+      'buddy_model_health:select': () => ({ data: [freshRow('google'), freshRow('groq')], error: null }),
     },
-  )
+  })
+  setOwner(fake)
+  await withFetch(async () => { throw new Error('a fresh state must not call the probe') }, async (calls) => {
+    const response = await healthGet(healthRequest())
+    assert.equal(response.status, 200)
+    const body = await response.json()
+    assert.equal(body.status, 'ok')
+    assert.equal(body.providers.length, 2)
+    assert.equal(calls.length, 0)
+    assert.equal(queryCalls(fake, 'buddy_model_health', 'insert').length, 0)
+    const query = queryCalls(fake, 'buddy_model_health', 'select')[0]
+    assert.deepEqual(query.filters, [['owner_id', OWNER_ID]])
+  })
 })
 
-test('a missing or stale check runs the probe, saves both rows and returns the fresh state', async () => {
+test('a missing check runs both provider probes, saves both rows and returns the fresh state', async () => {
   route.reset()
-  let call = 0
-  route.pg.handler = async () => {
-    call += 1
-    if (call === 1) return { rows: [], rowCount: 0 }
-    if (call === 2) return { rows: [], rowCount: 2 }
-    return { rows: [freshRow('groq'), freshRow('google')], rowCount: 2 }
-  }
-  await withFetch(
-    async (url, init) => {
-      assert.equal(url, 'https://project.supabase.test/functions/v1/buddy-model-health')
-      assert.equal(init.method, 'POST')
-      assert.equal(init.headers.Authorization, 'Bearer session-token')
-      assert.equal(init.headers.apikey, 'sb_publishable_test')
-      return jsonResponse({ providers: [passProbe('groq'), passProbe('google')] })
+  let selects = 0
+  const fake = createFakeSupabase({
+    handlers: {
+      'buddy_model_health:select': () => {
+        selects += 1
+        if (selects === 1) return { data: [], error: null }
+        return { data: [freshRow('groq'), freshRow('google')], error: null }
+      },
+      'buddy_model_health:insert': () => ({ data: null, error: null }),
     },
-    async (calls) => {
-      const response = await route.handler(healthRequest())
-      assert.equal(response.status, 200)
-      const body = await response.json()
-      assert.equal(body.status, 'ok')
-      assert.equal(calls.length, 1)
-      assert.equal(route.pg.calls.length, 3)
-      assert.match(route.pg.calls[1].sql, /insert into buddy_model_health/)
-      assert.deepEqual(route.pg.calls[1].params, [
-        USER.id, 'groq', 'openai/gpt-oss-120b', 'pass', null, 120,
-        'google', 'gemini-3.8-flash', 'pass', null, 240,
-      ])
-    },
-  )
+  })
+  setOwner(fake)
+  await withFetch(providerFetchFailures(), async (calls) => {
+    const response = await healthGet(healthRequest())
+    assert.equal(response.status, 200)
+    const body = await response.json()
+    assert.equal(body.status, 'ok')
+    assert.equal(selects, 2)
+
+    const urls = calls.map((call) => call.url).sort()
+    assert.deepEqual(urls, [
+      'https://api.groq.com/openai/v1/chat/completions',
+      'https://api.groq.com/openai/v1/models',
+      'https://generativelanguage.googleapis.com/v1beta/models',
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent',
+    ])
+    for (const call of calls) {
+      assert.equal(call.url.includes('groq-test-key'), false)
+      assert.equal(call.url.includes('google-test-key'), false)
+    }
+    const groqList = calls.find((call) => call.url === 'https://api.groq.com/openai/v1/models')
+    assert.equal(groqList.init.headers.Authorization, 'Bearer groq-test-key')
+    const googleList = calls.find((call) => call.url === 'https://generativelanguage.googleapis.com/v1beta/models')
+    assert.equal(googleList.init.headers['x-goog-api-key'], 'google-test-key')
+
+    const inserted = queryCalls(fake, 'buddy_model_health', 'insert')[0].payload
+    assert.equal(inserted.length, 2)
+    assert.deepEqual(inserted.map((item) => [item.owner_id, item.provider, item.model, item.status, item.error]), [
+      [OWNER_ID, 'groq', 'openai/gpt-oss-120b', 'pass', null],
+      [OWNER_ID, 'google', 'gemini-3.8-flash', 'pass', null],
+    ])
+    assert.ok(inserted.every((item) => typeof item.latency_ms === 'number' && item.latency_ms >= 0))
+  })
 })
 
 test('a failed probe row is saved and reported as failed with the model and error', async () => {
   route.reset()
-  const error = 'The model `openai/gpt-oss-120b` does not exist.'
-  let call = 0
-  route.pg.handler = async () => {
-    call += 1
-    if (call === 1) return { rows: [staleRow('groq'), staleRow('google')], rowCount: 2 }
-    if (call === 2) return { rows: [], rowCount: 2 }
-    return { rows: [freshRow('groq', 'fail', { error, model: 'openai/gpt-oss-120b' }), freshRow('google')], rowCount: 2 }
-  }
+  const error = 'The model `openai/gpt-oss-120b` is not in the Groq model list.'
+  let selects = 0
+  const fake = createFakeSupabase({
+    handlers: {
+      'buddy_model_health:select': () => {
+        selects += 1
+        if (selects === 1) return { data: [staleRow('groq'), staleRow('google')], error: null }
+        return { data: [freshRow('groq', 'fail', { error }), freshRow('google')], error: null }
+      },
+      'buddy_model_health:insert': () => ({ data: null, error: null }),
+    },
+  })
+  setOwner(fake)
   await withFetch(
-    async () => jsonResponse({
-      providers: [
-        { ...passProbe('groq'), status: 'fail', error },
-        passProbe('google'),
-      ],
-    }),
+    providerFetchFailures({ groqModels: () => jsonResponse({ data: [{ id: 'other-model' }] }) }),
     async () => {
-      const response = await route.handler(healthRequest())
+      const response = await healthGet(healthRequest())
       assert.equal(response.status, 200)
       const body = await response.json()
       assert.equal(body.status, 'failed')
       const groq = body.providers.find((item) => item.provider === 'groq')
       assert.equal(groq.status, 'fail')
       assert.equal(groq.error, error)
-      assert.equal(route.pg.calls[1].params[3], 'fail')
-      assert.equal(route.pg.calls[1].params[4], error)
+      const inserted = queryCalls(fake, 'buddy_model_health', 'insert')[0].payload
+      const groqRow = inserted.find((item) => item.provider === 'groq')
+      assert.equal(groqRow.status, 'fail')
+      assert.equal(groqRow.error, error)
     },
   )
 })
 
-test('a probe that cannot run keeps the last state and adds a check error', async () => {
+test('provider error messages are redacted before they are saved or returned', async () => {
   route.reset()
-  route.pg.handler = async () => ({ rows: [staleRow('groq'), staleRow('google')], rowCount: 2 })
-  await withFetch(
-    async () => { throw new Error('socket hang up') },
-    async () => {
-      const response = await route.handler(healthRequest())
-      assert.equal(response.status, 200)
-      const body = await response.json()
-      assert.equal(body.status, 'stale')
-      assert.equal(body.checkError, 'Model health check could not run.')
-      assert.equal(route.pg.calls.length, 1)
+  const redacted = 'API key [redacted] not valid. Pass key=[redacted] again.'
+  let selects = 0
+  const fake = createFakeSupabase({
+    handlers: {
+      'buddy_model_health:select': () => {
+        selects += 1
+        if (selects === 1) return { data: [], error: null }
+        return { data: [freshRow('groq'), freshRow('google', 'fail', { error: redacted })], error: null }
+      },
+      'buddy_model_health:insert': () => ({ data: null, error: null }),
     },
-  )
-
-  route.reset()
-  route.pg.handler = async () => ({ rows: [], rowCount: 0 })
+  })
+  setOwner(fake)
   await withFetch(
-    async () => jsonResponse({ providers: [{ provider: 'groq' }] }),
-    async () => {
-      const response = await route.handler(healthRequest())
-      assert.equal(response.status, 200)
-      const body = await response.json()
-      assert.equal(body.status, 'unknown')
-      assert.equal(body.checkedAt, null)
-      assert.equal(body.checkError, 'Model health check returned an invalid response.')
-      assert.equal(route.pg.calls.length, 1)
-    },
-  )
-
-  route.reset()
-  route.pg.handler = async () => ({ rows: [], rowCount: 0 })
-  await withFetch(
-    async () => new Response('<html>bad gateway</html>', { status: 502 }),
-    async () => {
-      const response = await route.handler(healthRequest())
-      assert.equal(response.status, 200)
-      const body = await response.json()
-      assert.equal(body.status, 'unknown')
-      assert.equal(body.checkError, 'Model health check could not run.')
-    },
-  )
-})
-
-test('model health route returns clean 500 JSON when loading or saving fails', async () => {
-  route.reset()
-  route.pg.handler = async () => { throw new Error('connection refused') }
-  const loadFailure = await route.handler(healthRequest())
-  assert.equal(loadFailure.status, 500)
-  assert.match(loadFailure.headers.get('content-type') ?? '', /application\/json/)
-  assert.deepEqual(await loadFailure.json(), { error: 'Model health could not be loaded.' })
-
-  route.reset()
-  let call = 0
-  route.pg.handler = async () => {
-    call += 1
-    if (call === 1) return { rows: [], rowCount: 0 }
-    throw new Error('insert failed')
-  }
-  await withFetch(
-    async () => jsonResponse({ providers: [passProbe('groq'), passProbe('google')] }),
-    async () => {
-      const response = await route.handler(healthRequest())
-      assert.equal(response.status, 500)
-      assert.deepEqual(await response.json(), { error: 'Model health results could not be saved.' })
-      assert.equal(route.pg.calls.length, 2)
-    },
-  )
-})
-
-// --- Manual Check now (POST). ---
-
-test('Check now rejects a request without an allowlisted user', async () => {
-  route.reset()
-  route.auth.setRequireBuddyUser(async () => null)
-  const response = await healthPost(checkNowRequest())
-  assert.equal(response.status, 401)
-  assert.deepEqual(await response.json(), { error: 'Unauthorized' })
-  assert.equal(route.pg.calls.length, 0)
-})
-
-test('Check now runs the probe even when fresh passing rows exist', async () => {
-  route.reset()
-  let call = 0
-  route.pg.handler = async () => {
-    call += 1
-    if (call === 1) return { rows: [freshRow('groq'), freshRow('google')], rowCount: 2 }
-    if (call === 2) return { rows: [], rowCount: 2 }
-    return { rows: [freshRow('groq'), freshRow('google')], rowCount: 2 }
-  }
-  await withFetch(
-    async (url, init) => {
-      assert.equal(url, 'https://project.supabase.test/functions/v1/buddy-model-health')
-      assert.equal(init.method, 'POST')
-      assert.equal(init.headers.Authorization, 'Bearer session-token')
-      return jsonResponse({ providers: [passProbe('groq'), passProbe('google')] })
-    },
-    async (calls) => {
-      const response = await healthPost(checkNowRequest())
-      assert.equal(response.status, 200)
-      const body = await response.json()
-      assert.equal(body.status, 'ok')
-      assert.equal(calls.length, 1)
-      assert.equal(route.pg.calls.length, 3)
-      assert.match(route.pg.calls[1].sql, /insert into buddy_model_health/)
-    },
-  )
-})
-
-test('Check now keeps the current state and returns a check error when the probe cannot run', async () => {
-  route.reset()
-  route.pg.handler = async () => ({ rows: [freshRow('groq'), freshRow('google')], rowCount: 2 })
-  await withFetch(
-    async () => { throw new Error('socket hang up') },
-    async (calls) => {
-      const response = await healthPost(checkNowRequest())
-      assert.equal(response.status, 200)
-      const body = await response.json()
-      assert.equal(body.status, 'ok')
-      assert.equal(body.checkError, 'Model health check could not run.')
-      assert.equal(calls.length, 1)
-      assert.equal(route.pg.calls.length, 1)
-    },
-  )
-})
-
-test('Check now saves a failed probe and returns the failed state', async () => {
-  route.reset()
-  const error = 'The model `openai/gpt-oss-120b` does not exist.'
-  let call = 0
-  route.pg.handler = async () => {
-    call += 1
-    if (call === 1) return { rows: [freshRow('groq'), freshRow('google')], rowCount: 2 }
-    if (call === 2) return { rows: [], rowCount: 2 }
-    return { rows: [freshRow('groq', 'fail', { error, model: 'openai/gpt-oss-120b' }), freshRow('google')], rowCount: 2 }
-  }
-  await withFetch(
-    async () => jsonResponse({
-      providers: [
-        { ...passProbe('groq'), status: 'fail', error },
-        passProbe('google'),
-      ],
+    providerFetchFailures({
+      googleModels: () => jsonResponse({ error: { message: 'API key AIzaSecretKey123456 not valid. Pass key=mysecret again.' } }, 401),
     }),
     async () => {
-      const response = await healthPost(checkNowRequest())
+      const response = await healthGet(healthRequest())
       assert.equal(response.status, 200)
       const body = await response.json()
-      assert.equal(body.status, 'failed')
-      assert.equal(body.providers.find((item) => item.provider === 'groq').error, error)
-      assert.equal(route.pg.calls[1].params[3], 'fail')
-      assert.equal(route.pg.calls[1].params[4], error)
+      const google = body.providers.find((item) => item.provider === 'google')
+      assert.equal(google.status, 'fail')
+      assert.equal(google.error, redacted)
+      const inserted = queryCalls(fake, 'buddy_model_health', 'insert')[0].payload
+      const googleRow = inserted.find((item) => item.provider === 'google')
+      assert.equal(googleRow.error, redacted)
+      const text = JSON.stringify({ body, inserted })
+      assert.equal(text.includes('AIzaSecretKey123456'), false)
+      assert.equal(text.includes('mysecret'), false)
     },
   )
 })
 
-// --- Wiring contract. ---
+test('model health route returns safe database_down errors when loading or saving fails', async () => {
+  route.reset()
+  const loadFailure = createFakeSupabase({
+    handlers: { default: () => ({ data: null, error: { message: 'connection refused' } }) },
+  })
+  setOwner(loadFailure)
+  const load = await healthGet(healthRequest())
+  assert.equal(load.status, 503)
+  const loadBody = await load.json()
+  assert.equal(loadBody.code, 'database_down')
+  assert.equal(loadBody.error, 'Model health could not be loaded.')
 
-test('model health migration, function config, route and chat banner are wired', () => {
-  const migration = fs.readFileSync('supabase/migrations/20261226120000_buddy_v8_model_health.sql', 'utf8')
-  assert.match(migration, /CREATE TABLE IF NOT EXISTS public\.buddy_model_health \(/)
-  assert.match(migration, /provider TEXT NOT NULL CHECK \(provider IN \('groq','google'\)\)/)
-  assert.match(migration, /status TEXT NOT NULL CHECK \(status IN \('pass','fail'\)\)/)
-  assert.match(migration, /ALTER TABLE public\.buddy_model_health ENABLE ROW LEVEL SECURITY/)
-  assert.match(migration, /CREATE POLICY buddy_model_health_select ON public\.buddy_model_health[\s\S]*is_buddy_workspace_member\(\) AND owner_id = auth\.uid\(\)/)
-  assert.match(migration, /REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON public\.buddy_model_health FROM anon, authenticated/)
+  route.reset()
+  let selects = 0
+  const saveFailure = createFakeSupabase({
+    handlers: {
+      'buddy_model_health:select': () => {
+        selects += 1
+        if (selects === 1) return { data: [], error: null }
+        throw new Error('should not reach a second read')
+      },
+      'buddy_model_health:insert': () => ({ data: null, error: { message: 'insert failed' } }),
+    },
+  })
+  setOwner(saveFailure)
+  await withFetch(providerFetchFailures(), async () => {
+    const response = await healthGet(healthRequest())
+    assert.equal(response.status, 503)
+    const body = await response.json()
+    assert.equal(body.code, 'database_down')
+    assert.equal(body.error, 'Model health results could not be saved.')
+  })
+})
 
-  const config = fs.readFileSync('supabase/config.toml', 'utf8')
-  assert.match(config, /\[functions\.buddy-model-health\]\nverify_jwt = true/)
+test('Check now rejects cross-site writes and probes even when fresh rows exist', async () => {
+  route.reset()
+  const fake = createFakeSupabase({
+    handlers: {
+      'buddy_model_health:select': () => ({ data: [freshRow('groq'), freshRow('google')], error: null }),
+      'buddy_model_health:insert': () => ({ data: null, error: null }),
+    },
+  })
+  setOwner(fake)
 
-  const gateway = fs.readFileSync('supabase/functions/buddy-chat/index.ts', 'utf8')
-  const healthEdge = fs.readFileSync('supabase/functions/buddy-model-health/index.ts', 'utf8')
-  for (const edgeSource of [gateway, healthEdge]) {
-    assert.match(edgeSource, /const DEFAULT_GROQ_MODEL = 'openai\/gpt-oss-120b'/)
-    assert.match(edgeSource, /const DEFAULT_GOOGLE_MODEL = 'gemini-3\.8-flash'/)
-    assert.match(edgeSource, /Deno\.env\.get\('GROQ_MODEL'\)\?\.trim\(\) \|\| DEFAULT_GROQ_MODEL/)
-    assert.match(edgeSource, /Deno\.env\.get\('GOOGLE_MODEL'\)\?\.trim\(\) \|\| DEFAULT_GOOGLE_MODEL/)
-  }
+  const crossSite = await healthPost(checkNowRequest({ origin: 'https://evil.example' }))
+  assert.equal(crossSite.status, 403)
+  assert.equal((await crossSite.json()).code, 'bad_origin')
 
-  const routeSource = fs.readFileSync('src/app/api/workspace/model-health/route.ts', 'utf8')
-  assert.match(routeSource, /requireBuddyUser\(request\)/)
-  assert.match(routeSource, /functions\/v1\/buddy-model-health/)
-  assert.match(routeSource, /Authorization: `Bearer \$\{user\.accessToken\}`/)
-  assert.match(routeSource, /buddy_model_health/)
-  assert.match(routeSource, /export async function POST\(request: NextRequest\)/)
-  assert.match(routeSource, /handleCheck\(request, true\)/)
-
-  const banner = fs.readFileSync('src/components/chat/ModelHealthBanner.tsx', 'utf8')
-  assert.match(banner, /\/api\/workspace\/model-health/)
-  assert.match(banner, /Model check failed/)
-  assert.match(banner, /Check now/)
-  assert.match(banner, /method: 'POST'/)
-  const workspace = fs.readFileSync('src/components/chat/ChatWorkspace.tsx', 'utf8')
-  assert.match(workspace, /ModelHealthBanner/)
+  await withFetch(providerFetchFailures(), async (calls) => {
+    const response = await healthPost(checkNowRequest({ origin: 'http://localhost' }))
+    assert.equal(response.status, 200)
+    const body = await response.json()
+    assert.equal(body.status, 'ok')
+    assert.equal(calls.length, 4)
+    assert.equal(queryCalls(fake, 'buddy_model_health', 'insert').length, 1)
+  })
 })

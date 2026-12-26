@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { Check, ChevronDown, FolderOpen, Plus } from 'lucide-react'
+import { Check, ChevronDown, FolderOpen } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { useApiFetch } from '@/hooks/useApiFetch'
 import { cn } from '@/lib/utils'
@@ -96,7 +96,7 @@ export function ProjectSwitcher() {
 
           {state === 'ready' && projects.length === 0 ? (
             <p className="px-2 py-2 text-xs leading-relaxed text-text-2">
-              No projects yet. The create sheet arrives in U5.
+              No projects yet.
             </p>
           ) : null}
           {state === 'error' ? (
@@ -104,15 +104,6 @@ export function ProjectSwitcher() {
               Projects could not load. The list stays empty until the request works.
             </p>
           ) : null}
-
-          <button
-            type="button"
-            className="flex w-full items-center gap-2 rounded-sm px-2 py-2 text-left text-xs text-text-3"
-            title="Creating a project from the UI is queued for U5."
-            disabled
-          >
-            <Plus size={13} /> New project <small>Coming in U5</small>
-          </button>
         </div>
       ) : null}
     </div>

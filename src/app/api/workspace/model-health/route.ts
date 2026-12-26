@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { Pool } from 'pg'
-import { requireBuddyUser } from '@/lib/server/auth'
+import { isSameOrigin, requireOwner, type Owner } from '@/server/auth'
+import { probeProviders } from '@/server/models'
 import {
   buildModelHealthState,
   healthCheckDue,
@@ -8,46 +8,47 @@ import {
   type ModelHealthRow,
   type ProbeProviderResult,
 } from '@/lib/modelHealth'
-
-const pool = new Pool({ connectionString: process.env.POSTGRES_PRISMA_URL ?? process.env.POSTGRES_URL })
-const SELECT_ROWS = 'select provider, model, status, error, latency_ms, checked_at from buddy_model_health where owner_id = $1 order by checked_at desc, id desc limit 20'
-const INSERT_ROWS = `insert into buddy_model_health (owner_id, provider, model, status, error, latency_ms)
-  values ($1, $2, $3, $4, $5, $6), ($1, $7, $8, $9, $10, $11)`
+import { apiError, authFailureResponse } from '@/server/respond'
 
 type CheckOutcome = { ok: true } | { ok: false; checkError: string; fatal?: boolean }
 
-async function runHealthCheck(user: { id: string; accessToken: string }): Promise<CheckOutcome> {
-  let parsed: unknown = null
-  let parsedResponse = false
+async function loadRows(owner: Owner): Promise<ModelHealthRow[] | null> {
   try {
-    const response = await fetch(`${process.env.SUPABASE_URL}/functions/v1/buddy-model-health`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        apikey: process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY || '',
-        Authorization: `Bearer ${user.accessToken}`,
-      },
-      body: JSON.stringify({}),
-      cache: 'no-store',
-    })
-    if (response.ok) {
-      parsed = await response.json().catch(() => null)
-      parsedResponse = true
-    }
+    const { data, error } = await owner.supabase
+      .from('buddy_model_health')
+      .select('provider,model,status,error,latency_ms,checked_at')
+      .eq('owner_id', owner.userId)
+      .order('checked_at', { ascending: false })
+      .order('id', { ascending: false })
+      .limit(20)
+    if (error) return null
+    return (data ?? []) as ModelHealthRow[]
   } catch {
-    parsedResponse = false
+    return null
   }
-  if (!parsedResponse) return { ok: false, checkError: 'Model health check could not run.' }
+}
 
-  const results: ProbeProviderResult[] | null = parseProbeResults(parsed)
-  if (!results) return { ok: false, checkError: 'Model health check returned an invalid response.' }
+async function runHealthCheck(owner: Owner): Promise<CheckOutcome> {
+  let results: ProbeProviderResult[] | null = null
+  try {
+    results = parseProbeResults({ providers: await probeProviders() })
+  } catch {
+    results = null
+  }
+  if (!results) return { ok: false, checkError: 'Model health check could not run.' }
 
   try {
-    await pool.query(INSERT_ROWS, [
-      user.id,
-      results[0].provider, results[0].model, results[0].status, results[0].error, results[0].latencyMs,
-      results[1].provider, results[1].model, results[1].status, results[1].error, results[1].latencyMs,
-    ])
+    const { error } = await owner.supabase.from('buddy_model_health').insert(
+      results.map((result) => ({
+        owner_id: owner.userId,
+        provider: result.provider,
+        model: result.model,
+        status: result.status,
+        error: result.error,
+        latency_ms: result.latencyMs,
+      })),
+    )
+    if (error) return { ok: false, checkError: 'Model health results could not be saved.', fatal: true }
   } catch {
     return { ok: false, checkError: 'Model health results could not be saved.', fatal: true }
   }
@@ -55,33 +56,26 @@ async function runHealthCheck(user: { id: string; accessToken: string }): Promis
 }
 
 async function handleCheck(request: NextRequest, force: boolean) {
-  const user = await requireBuddyUser(request)
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const auth = await requireOwner()
+  if (auth.ok === false) return authFailureResponse(auth)
+  const { owner } = auth
 
-  const loadRows = async () => {
-    const { rows } = await pool.query<ModelHealthRow>(SELECT_ROWS, [user.id])
-    return rows
+  if (force && !isSameOrigin(request)) {
+    return apiError(403, 'bad_origin', 'This request came from another site.', 'Use the Buddy app directly.')
   }
 
-  let rows: ModelHealthRow[]
-  try {
-    rows = await loadRows()
-  } catch {
-    return NextResponse.json({ error: 'Model health could not be loaded.' }, { status: 500 })
-  }
+  let rows = await loadRows(owner)
+  if (!rows) return apiError(503, 'database_down', 'Model health could not be loaded.', 'Try again in a moment.')
 
   let checkError: string | undefined
   if (force || healthCheckDue(rows, Date.now())) {
-    const outcome = await runHealthCheck(user)
-    if (!outcome.ok) {
-      if (outcome.fatal) return NextResponse.json({ error: outcome.checkError }, { status: 500 })
+    const outcome = await runHealthCheck(owner)
+    if (outcome.ok === false) {
+      if (outcome.fatal) return apiError(503, 'database_down', outcome.checkError, 'Try again in a moment.')
       checkError = outcome.checkError
     } else {
-      try {
-        rows = await loadRows()
-      } catch {
-        return NextResponse.json({ error: 'Model health could not be loaded.' }, { status: 500 })
-      }
+      rows = await loadRows(owner)
+      if (!rows) return apiError(503, 'database_down', 'Model health could not be loaded.', 'Try again in a moment.')
     }
   }
 
