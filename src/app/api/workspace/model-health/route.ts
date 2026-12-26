@@ -54,7 +54,7 @@ async function runHealthCheck(user: { id: string; accessToken: string }): Promis
   return { ok: true }
 }
 
-export async function GET(request: NextRequest) {
+async function handleCheck(request: NextRequest, force: boolean) {
   const user = await requireBuddyUser(request)
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
@@ -71,7 +71,7 @@ export async function GET(request: NextRequest) {
   }
 
   let checkError: string | undefined
-  if (healthCheckDue(rows, Date.now())) {
+  if (force || healthCheckDue(rows, Date.now())) {
     const outcome = await runHealthCheck(user)
     if (!outcome.ok) {
       if (outcome.fatal) return NextResponse.json({ error: outcome.checkError }, { status: 500 })
@@ -86,4 +86,13 @@ export async function GET(request: NextRequest) {
   }
 
   return NextResponse.json(buildModelHealthState(rows, Date.now(), checkError))
+}
+
+export async function GET(request: NextRequest) {
+  return handleCheck(request, false)
+}
+
+// Manual Check now from the chat banner. Runs the probe even when the last check is fresh.
+export async function POST(request: NextRequest) {
+  return handleCheck(request, true)
 }

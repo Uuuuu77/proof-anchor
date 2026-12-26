@@ -261,6 +261,7 @@ test('buildModelHealthState uses the latest row per provider and sets the overal
 // --- Next route with stubbed auth, pg and fetch. ---
 
 const route = await loadRoute('src/app/api/workspace/model-health/route.ts')
+const healthPost = route.handlers.POST
 const USER = { id: 'user-1', email: 'john@example.com', accessToken: 'session-token' }
 process.env.SUPABASE_URL = 'https://project.supabase.test'
 process.env.SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_test'
@@ -288,6 +289,7 @@ const passProbe = (provider) => ({
   latencyMs: provider === 'groq' ? 120 : 240,
 })
 const healthRequest = () => new Request('http://localhost/api/workspace/model-health')
+const checkNowRequest = () => new Request('http://localhost/api/workspace/model-health', { method: 'POST' })
 
 test('model health route rejects a request without an allowlisted user', async () => {
   route.reset()
@@ -457,6 +459,91 @@ test('model health route returns clean 500 JSON when loading or saving fails', a
   )
 })
 
+// --- Manual Check now (POST). ---
+
+test('Check now rejects a request without an allowlisted user', async () => {
+  route.reset()
+  route.auth.setRequireBuddyUser(async () => null)
+  const response = await healthPost(checkNowRequest())
+  assert.equal(response.status, 401)
+  assert.deepEqual(await response.json(), { error: 'Unauthorized' })
+  assert.equal(route.pg.calls.length, 0)
+})
+
+test('Check now runs the probe even when fresh passing rows exist', async () => {
+  route.reset()
+  let call = 0
+  route.pg.handler = async () => {
+    call += 1
+    if (call === 1) return { rows: [freshRow('groq'), freshRow('google')], rowCount: 2 }
+    if (call === 2) return { rows: [], rowCount: 2 }
+    return { rows: [freshRow('groq'), freshRow('google')], rowCount: 2 }
+  }
+  await withFetch(
+    async (url, init) => {
+      assert.equal(url, 'https://project.supabase.test/functions/v1/buddy-model-health')
+      assert.equal(init.method, 'POST')
+      assert.equal(init.headers.Authorization, 'Bearer session-token')
+      return jsonResponse({ providers: [passProbe('groq'), passProbe('google')] })
+    },
+    async (calls) => {
+      const response = await healthPost(checkNowRequest())
+      assert.equal(response.status, 200)
+      const body = await response.json()
+      assert.equal(body.status, 'ok')
+      assert.equal(calls.length, 1)
+      assert.equal(route.pg.calls.length, 3)
+      assert.match(route.pg.calls[1].sql, /insert into buddy_model_health/)
+    },
+  )
+})
+
+test('Check now keeps the current state and returns a check error when the probe cannot run', async () => {
+  route.reset()
+  route.pg.handler = async () => ({ rows: [freshRow('groq'), freshRow('google')], rowCount: 2 })
+  await withFetch(
+    async () => { throw new Error('socket hang up') },
+    async (calls) => {
+      const response = await healthPost(checkNowRequest())
+      assert.equal(response.status, 200)
+      const body = await response.json()
+      assert.equal(body.status, 'ok')
+      assert.equal(body.checkError, 'Model health check could not run.')
+      assert.equal(calls.length, 1)
+      assert.equal(route.pg.calls.length, 1)
+    },
+  )
+})
+
+test('Check now saves a failed probe and returns the failed state', async () => {
+  route.reset()
+  const error = 'The model `openai/gpt-oss-120b` does not exist.'
+  let call = 0
+  route.pg.handler = async () => {
+    call += 1
+    if (call === 1) return { rows: [freshRow('groq'), freshRow('google')], rowCount: 2 }
+    if (call === 2) return { rows: [], rowCount: 2 }
+    return { rows: [freshRow('groq', 'fail', { error, model: 'openai/gpt-oss-120b' }), freshRow('google')], rowCount: 2 }
+  }
+  await withFetch(
+    async () => jsonResponse({
+      providers: [
+        { ...passProbe('groq'), status: 'fail', error },
+        passProbe('google'),
+      ],
+    }),
+    async () => {
+      const response = await healthPost(checkNowRequest())
+      assert.equal(response.status, 200)
+      const body = await response.json()
+      assert.equal(body.status, 'failed')
+      assert.equal(body.providers.find((item) => item.provider === 'groq').error, error)
+      assert.equal(route.pg.calls[1].params[3], 'fail')
+      assert.equal(route.pg.calls[1].params[4], error)
+    },
+  )
+})
+
 // --- Wiring contract. ---
 
 test('model health migration, function config, route and chat banner are wired', () => {
@@ -485,10 +572,14 @@ test('model health migration, function config, route and chat banner are wired',
   assert.match(routeSource, /functions\/v1\/buddy-model-health/)
   assert.match(routeSource, /Authorization: `Bearer \$\{user\.accessToken\}`/)
   assert.match(routeSource, /buddy_model_health/)
+  assert.match(routeSource, /export async function POST\(request: NextRequest\)/)
+  assert.match(routeSource, /handleCheck\(request, true\)/)
 
   const banner = fs.readFileSync('src/components/chat/ModelHealthBanner.tsx', 'utf8')
   assert.match(banner, /\/api\/workspace\/model-health/)
   assert.match(banner, /Model check failed/)
+  assert.match(banner, /Check now/)
+  assert.match(banner, /method: 'POST'/)
   const workspace = fs.readFileSync('src/components/chat/ChatWorkspace.tsx', 'utf8')
   assert.match(workspace, /ModelHealthBanner/)
 })
