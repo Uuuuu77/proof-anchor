@@ -136,7 +136,7 @@ test('a Groq model error is a fail with a clean message while Google passes', as
 test('empty replies and provider errors fail each provider', async () => {
   const calls = stubEdgeFetch({
     groq: () => json({ choices: [{ message: { content: '   ' } }] }),
-    google: () => json({ error: { message: 'API key not valid. Please pass a valid API key.' } }, 401),
+    google: () => json({ error: { message: 'API key AIzaSecretKey123456 not valid. Pass key=mysecret again.' } }, 401),
   })
   const response = await handler(edgeRequest())
   assert.equal(response.status, 200)
@@ -146,13 +146,13 @@ test('empty replies and provider errors fail each provider', async () => {
   assert.equal(groq.status, 'fail')
   assert.equal(groq.error, 'Groq returned an empty reply.')
   assert.equal(google.status, 'fail')
-  assert.match(google.error, /API key not valid/)
+  assert.equal(google.error, 'API key [redacted] not valid. Pass key=[redacted] again.')
   assert.equal(providerCalls(calls).length, 2)
 })
 
 test('network errors and timeouts become failed results', async () => {
   stubEdgeFetch({
-    groq: () => { throw new Error('socket hang up') },
+    groq: () => { throw new Error('error sending request for url (https://api.groq.com/openai/v1?key=gsk_secret123456)') },
     google: () => {
       const timeout = new Error('The operation was aborted due to timeout')
       timeout.name = 'TimeoutError'
@@ -163,7 +163,7 @@ test('network errors and timeouts become failed results', async () => {
   assert.equal(response.status, 200)
   const body = await response.json()
   assert.equal(body.providers[0].status, 'fail')
-  assert.equal(body.providers[0].error, 'socket hang up')
+  assert.equal(body.providers[0].error, 'Groq request failed.')
   assert.equal(body.providers[1].status, 'fail')
   assert.equal(body.providers[1].error, 'No reply within 8 seconds.')
 })
@@ -231,7 +231,7 @@ test('healthCheckDue is true for missing, invalid or older than 24 hours rows', 
 test('buildModelHealthState uses the latest row per provider and sets the overall state', () => {
   const rows = [
     row('groq', 'fail', 5 * 60_000),
-    row('groq', 'pass', 60_000),
+    row('groq', 'pass', 60_000, { checked_at: new Date(NOW - 60_000) }),
     row('google', 'pass', 30_000),
   ]
   const ok = buildModelHealthState(rows, NOW)

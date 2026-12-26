@@ -21,7 +21,7 @@ CREATE POLICY buddy_model_health_select ON public.buddy_model_health
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON public.buddy_model_health FROM anon, authenticated;
 
 CREATE INDEX IF NOT EXISTS buddy_model_health_owner_checked_idx
-  ON public.buddy_model_health(owner_id, provider, checked_at DESC);
+  ON public.buddy_model_health(owner_id, checked_at DESC);
 
 -- Verification queries:
 -- SELECT tablename, rowsecurity FROM pg_tables WHERE schemaname = 'public' AND tablename = 'buddy_model_health';

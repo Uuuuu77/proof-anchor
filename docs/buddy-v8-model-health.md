@@ -19,7 +19,8 @@ configured Groq and Google models still answer.
     after 8 seconds.
   - A probe passes when the HTTP call succeeds and the reply has text. Any
     error, timeout, or empty reply is a fail. Error text is cleaned and capped
-    at 300 characters.
+    at 300 characters. Network errors use a fixed message, and key-like values
+    are redacted, so a request URL or API key cannot reach the table or banner.
   - Google thinking parts are ignored and are not counted as answer text.
   - The two probes run at the same time. There is no fallback between
     providers, so each provider gets its own result.
@@ -31,8 +32,8 @@ configured Groq and Google models still answer.
   connection.
 - New route `GET /api/workspace/model-health` in
   `src/app/api/workspace/model-health/route.ts`. It needs the allowlisted user.
-  It reads the latest rows. If either provider has no row or the newest check is
-  at least 24 hours old, it calls the Edge Function with the user's session,
+  It reads the latest rows. If either provider has no row or its latest check
+  is at least 24 hours old, it calls the Edge Function with the user's session,
   saves both results, then returns the state. There is no cron job and no
   GitHub workflow.
 - New helper `src/lib/modelHealth.ts` validates the probe response, decides if

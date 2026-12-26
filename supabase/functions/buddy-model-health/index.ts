@@ -40,14 +40,18 @@ function googleModel() {
 
 function cleanError(value: unknown) {
   if (typeof value !== 'string') return ''
-  return value.replace(/\s+/g, ' ').trim().slice(0, MAX_ERROR_LENGTH)
+  return value
+    .replace(/\s+/g, ' ')
+    .replace(/\bkey=[^&\s)]+/gi, 'key=[redacted]')
+    .replace(/\b(?:AIza|gsk_)[0-9A-Za-z_-]{8,}\b/g, '[redacted]')
+    .trim()
+    .slice(0, MAX_ERROR_LENGTH)
 }
 
-function failureMessage(error: unknown, fallback: string) {
+// Network errors can include the request URL and key, so keep only a fixed message.
+function timeoutMessage(error: unknown) {
   const name = error && typeof error === 'object' && 'name' in error ? String((error as { name?: unknown }).name) : ''
-  if (name === 'TimeoutError' || name === 'AbortError') return `No reply within ${PROBE_TIMEOUT_MS / 1000} seconds.`
-  if (error instanceof Error) return cleanError(error.message) || fallback
-  return fallback
+  return name === 'TimeoutError' || name === 'AbortError' ? `No reply within ${PROBE_TIMEOUT_MS / 1000} seconds.` : ''
 }
 
 async function probeGroq(): Promise<ProbeResult> {
@@ -74,7 +78,7 @@ async function probeGroq(): Promise<ProbeResult> {
     }
     return { provider: 'groq', model, status: 'pass', error: null, latencyMs }
   } catch (error) {
-    return { provider: 'groq', model, status: 'fail', error: failureMessage(error, 'Groq request failed.'), latencyMs: Date.now() - started }
+    return { provider: 'groq', model, status: 'fail', error: timeoutMessage(error) || 'Groq request failed.', latencyMs: Date.now() - started }
   }
 }
 
@@ -105,7 +109,7 @@ async function probeGoogle(): Promise<ProbeResult> {
     }
     return { provider: 'google', model, status: 'pass', error: null, latencyMs }
   } catch (error) {
-    return { provider: 'google', model, status: 'fail', error: failureMessage(error, 'Google request failed.'), latencyMs: Date.now() - started }
+    return { provider: 'google', model, status: 'fail', error: timeoutMessage(error) || 'Google request failed.', latencyMs: Date.now() - started }
   }
 }
 

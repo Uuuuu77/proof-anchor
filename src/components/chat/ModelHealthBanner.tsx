@@ -49,7 +49,7 @@ export function ModelHealthBanner() {
   const models = state?.providers.map((provider) => `${provider.provider}/${provider.model}`).join(', ') ?? ''
   let tone = 'border-border bg-surface-2 text-text-2'
   let dot = 'bg-text-3'
-  let label = 'Model health: checking'
+  let label = 'Model health: not checked yet'
   if (unavailable) {
     label = 'Model health: unavailable'
   } else if (state?.status === 'ok') {
@@ -63,8 +63,6 @@ export function ModelHealthBanner() {
     tone = 'border-warn/40 bg-surface-2 text-text-2'
     dot = 'bg-warn'
     label = 'Model check is stale'
-  } else {
-    label = 'Model health: not checked yet'
   }
 
   return (
