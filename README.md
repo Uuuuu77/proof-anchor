@@ -1,42 +1,55 @@
 # Buddy
 
-Buddy is John's private, Supabase-authenticated operating workspace for grounded project thinking, daily briefs, claims audits, and a private action trail.
+Buddy is John's private, Supabase-authenticated operating workspace for grounded
+project thinking, daily briefs, claims audits and a private action trail.
 
-## Security contract
+## Current architecture (v9 P0)
 
-- Browser code receives only the Supabase URL and publishable key. Model keys, the Supabase service-role key, database URL, and the allowlisted email are deployment-only environment variables.
-- Google and GitHub OAuth are the only active sign-in methods. The Next.js proxy, API, and Edge Function independently validate the session and match its email to `BUDDY_ALLOWED_EMAIL`; a valid session alone is not enough.
-- Every Buddy and legacy Proof File table has RLS. It requires both a record in `buddy_workspace_members` and a row owned by `auth.uid()`.
-- The model gateway accepts only Groq or Gemini requests from that verified user. It does not expose a direct browser-to-provider path.
+- **One backend.** Chat runs in the Next.js route `POST /api/chat` with SSE.
+  The old Supabase Edge gateway is a deny-all `401` stub. There is no public
+  scrape path and no browser-to-provider path.
+- **One sign-in path.** Supabase OAuth (Google or GitHub) sends the browser to
+  `GET /auth/callback`. That server route exchanges the PKCE code once and
+  writes the session cookies.
+- **One allowlist.** `requireOwner()` needs a valid session and a row in
+  `buddy_workspace_members` for `auth.uid()`. Every page, API route and the
+  proxy uses it. A bearer user token is accepted for scripts only.
+- **One data path.** Request handlers use `@supabase/ssr` with the user session
+  and RPCs. RLS applies. No `pg` client and no service-role key is used in a
+  request.
+- **Chat gates.** The `buddy_start_chat_turn` RPC locks settings, checks the
+  kill switch and a 20-per-minute limit, reserves the daily budget atomically
+  and saves the user message before the model call. Finish saves the assistant
+  message, the `model_call` event and the settled hold in one transaction.
+- **Health.** `GET /api/health` is owner-only. It checks the database, both
+  providers, the model IDs and whether env names are present.
 
-## Deploy safely
+The Today, Work, Code, Library and Settings pages remain placeholders. Their
+nav items are hidden until those phases make them work.
 
-1. Set the server and Edge Function secrets listed in `.env.example` in Vercel/Supabase. Do not add them to `.env`, client variables, or git.
-2. In **Supabase Dashboard → Authentication → URL Configuration**, set the Site URL to the deployed Buddy URL and add both `https://YOUR_DEPLOYED_DOMAIN/auth/callback` and `http://localhost:3000/auth/callback` as Redirect URLs.
-3. In **Authentication → Providers**, enable Google and GitHub. Create an OAuth application with each provider, then paste that provider's Client ID and Client Secret into Supabase. For both providers, use `https://fuanoafqqoqscokxiozb.supabase.co/auth/v1/callback` as the provider-side callback URL. These credentials belong in the Supabase dashboard, never in this repository or Vercel.
-4. Set `BUDDY_ALLOWED_EMAIL` in both Vercel and the Edge Function secrets to John's Google/GitHub email address. It must exactly match the email returned by the provider, apart from case.
-5. Apply the schema: `supabase db push`.
-6. After the first OAuth sign-in, add John's Supabase Auth user to the database allowlist. Replace the email and run:
-   ```sql
-   INSERT INTO public.buddy_workspace_members (user_id)
-   SELECT id FROM auth.users WHERE lower(email) = lower('john@example.com');
-   ```
-7. Run the two verification queries at the end of `supabase/migrations/20260924150000_secure_buddy_workspace.sql`. They must show RLS enabled and policies that require membership plus ownership.
-8. Configure Edge Function secrets: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `BUDDY_ALLOWED_EMAIL`, `GROQ_API_KEY`, and `GOOGLE_AI_API_KEY`. Optional model overrides: `GROQ_MODEL` (default `openai/gpt-oss-120b`) and `GOOGLE_MODEL` (default `gemini-3.8-flash`). Optional price overrides for the daily budget: `GROQ_INPUT_USD_PER_MTOK`, `GROQ_OUTPUT_USD_PER_MTOK`, `GOOGLE_INPUT_USD_PER_MTOK`, `GOOGLE_OUTPUT_USD_PER_MTOK`. See [docs/buddy-v8-chat-budget.md](docs/buddy-v8-chat-budget.md). Then deploy `buddy-chat` and `buddy-model-health` (`supabase functions deploy <name> --project-ref fuanoafqqoqscokxiozb`, keep `verify_jwt` on). The model health check uses the same Edge secrets and runs on the first Chat load after 24 hours, or when you press Check now in Chat; see [docs/buddy-v8-model-health.md](docs/buddy-v8-model-health.md).
+## Environment
 
-## Phase 1 live verification
+Browser-safe values:
 
-In an incognito window, visit the deployed URL and confirm that the sign-in screen is the only visible page. Sign in with the allowlisted Google or GitHub account, ask Buddy a question, and confirm it responds. Then sign out and reload the URL: the sign-in screen must appear again. A provider cannot work until its Client ID, Client Secret, and callback URL have been configured in the Supabase dashboard.
+- `NEXT_PUBLIC_SUPABASE_URL`
+- `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
 
-## BUDDY v7 Phase 1 foundations (migration and seed applied)
+Server-only values:
 
-The migration and the Bud seed are applied to Supabase project `fuanoafqqoqscokxiozb`. The app is deployed on Vercel with all env keys set. The gateway deploy is the remaining step. Follow [docs/phase1-live-checklist.md](docs/phase1-live-checklist.md) for the live steps. In short:
+- `GROQ_API_KEY`
+- `GOOGLE_AI_API_KEY`
 
-1. **Applied.** Migration `buddy_v7_phase1_foundations` (version `20261222142815`) adds `buddy_settings`, `buddy_buds`, `buddy_repos`, `buddy_tasks`, append-only `buddy_task_events`, `buddy_artifacts`, `buddy_comments`, `buddy_approvals`, `buddy_trust`, `buddy_signals`, and provenance columns on `buddy_memories`. Each workspace member gets one `buddy_settings` row. A fresh project still runs `supabase db push` (or pastes `supabase/migrations/20261222120000_buddy_v7_phase1_foundations.sql` in the SQL editor).
-2. **Applied.** The `coding` Bud row exists in `buddy_buds` with its 6 tools and settings row. A fresh project runs `npm run seed:buds` (needs `POSTGRES_URL`); check the files first with `node scripts/seed-buds.mjs --dry-run`.
-3. **Open.** Deploy the gateway: `supabase functions deploy buddy-chat` (keep `verify_jwt` on). The live function is still version 4 with `verify_jwt: false`, so this step comes first. The function imports its own copy of the policy engine from `supabase/functions/buddy-chat/policy/`. After editing `src/lib/policy/`, run `npm run sync:policy` to refresh that copy.
-4. **Applied.** Vercel production is READY at `main` `8b9b1cbd` with every env key the app reads. The Settings panel shows one control: the kill switch. While it is on, `buddy-chat` returns `503` with `paused: true`.
-5. **Verified.** The verification queries at the end of the migration file were run: RLS is on for all 18 `buddy_*` tables, the expected policies exist, `buddy_task_events` is append-only, and `buddy_trust` is read-only for the app role. The signed-in RLS and append-only check is still open.
+Optional:
+
+- `GROQ_MODEL` (default `openai/gpt-oss-120b`)
+- `GOOGLE_MODEL` (default `gemini-3.8-flash`)
+- `GROQ_INPUT_USD_PER_MTOK`, `GROQ_OUTPUT_USD_PER_MTOK`
+- `GOOGLE_INPUT_USD_PER_MTOK`, `GOOGLE_OUTPUT_USD_PER_MTOK`
+- `POSTGRES_URL` for `npm run seed:buds` only
+
+The app does not need a service-role key, a database URL or
+`BUDDY_ALLOWED_EMAIL` at runtime. The member table is the allowlist. Keep all
+key values out of git and out of browser variables. See [.env.example](.env.example).
 
 ## Local development
 
@@ -46,4 +59,68 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Use `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` only for browser configuration. Keep all remaining values server-side. `npm test` runs the fast security regression suite; `npm run lint` and `npm run build` are required before deploy.
+Open http://localhost:3000. The root sends you to `/chat`; a signed-out visitor
+goes to `/sign-in`.
+
+## Checks
+
+```bash
+npm test
+npm run gate:regression
+npm run lint
+npm run typecheck
+npm run build
+npm audit --omit=dev
+```
+
+`npm run build` runs `npm run verify:models --if-configured`. With provider keys
+present, a model ID that the live provider list does not contain stops the
+build. Run `npm run verify:models` for the strict check.
+
+After a deploy, run smoke with a short-lived owner access token:
+
+```bash
+SMOKE_ACCESS_TOKEN='<owner access token>' npm run smoke -- https://proof-anchor.vercel.app
+```
+
+Smoke fails unless unauthenticated requests get `401`, an authenticated
+`POST /api/chat` returns text, and the new conversation has exactly 2 message
+rows. The script never prints the token. Do not commit a session.
+
+## Deploy P0 after John merges
+
+No step below is approved to run automatically.
+
+1. Apply `supabase/migrations/20261226130000_buddy_v9_p0_runtime.sql`. It is
+   additive and must come after `20261226120000_buddy_v8_model_health.sql`. Use
+   the SQL editor, or `supabase db push` only with John's approval. Never run
+   `db reset` or a `DROP` on the shared project.
+2. Deploy the deny-all stub and keep `verify_jwt` on:
+   `supabase functions deploy buddy-chat --project-ref fuanoafqqoqscokxiozb`.
+   Then check that a no-login POST to the function URL returns `401` with no
+   provider error.
+3. In **Supabase Dashboard → Authentication → Providers**, disable email/password
+   signup and sign-in. Keep Google and GitHub.
+4. Confirm John's Auth user is in `public.buddy_workspace_members`. If it is
+   not, ask John which account is his before adding a row.
+5. In **Authentication → URL Configuration**, set the Site URL to the deployed
+   URL and add `https://YOUR_DEPLOYED_DOMAIN/auth/callback` and
+   `http://localhost:3000/auth/callback` as Redirect URLs. Use
+   `https://fuanoafqqoqscokxiozb.supabase.co/auth/v1/callback` as the
+   provider-side callback.
+6. Set the Vercel env values above, then deploy `main`.
+7. Sign in as the owner and open `/api/health`. Database, env and both providers
+   must pass.
+8. Run smoke and ask one real question. Check that the conversation has 2 new
+   `buddy_messages` rows and one `model_call` event with model, tokens and cost.
+
+## Docs
+
+- [BUDDY v9 P0: sign-in and chat work](docs/buddy-v9-p0.md) — fact re-check,
+  changes, migration, approvals, verification and risks.
+- [Phase 1 live checklist](docs/phase1-live-checklist.md) — historical; the
+  v9 P0 doc replaces its Edge gateway steps.
+- [v8 model health](docs/buddy-v8-model-health.md) — historical; the probe now
+  runs in `/api/workspace/model-health`.
+- [v8 chat budget](docs/buddy-v8-chat-budget.md) — historical; spend now settles
+  through the P0 RPCs.

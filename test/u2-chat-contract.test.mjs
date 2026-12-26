@@ -4,87 +4,83 @@ import fs from 'node:fs'
 
 const listRoute = fs.readFileSync('src/app/api/workspace/conversations/route.ts', 'utf8')
 const messagesRoute = fs.readFileSync('src/app/api/workspace/conversations/[id]/messages/route.ts', 'utf8')
-const chatRoute = fs.readFileSync('src/app/api/buddy/chat/route.ts', 'utf8')
+const chatRoute = fs.readFileSync('src/app/api/chat/route.ts', 'utf8')
 const gateway = fs.readFileSync('supabase/functions/buddy-chat/index.ts', 'utf8')
+const modelConfig = fs.readFileSync('src/server/models/config.ts', 'utf8')
 const bud = fs.readFileSync('buds/coding/BUD.md', 'utf8')
 const workspace = fs.readFileSync('src/components/chat/ChatWorkspace.tsx', 'utf8')
 const chatPage = fs.readFileSync('src/app/(app)/chat/page.tsx', 'utf8')
 
-test('conversation list route is allowlisted and scoped to the owner', () => {
-  assert.match(listRoute, /requireBuddyUser\(request\)/)
-  assert.match(listRoute, /from buddy_conversations where owner_id = \$1/)
+test('conversation list route uses the owner gate and the user-scoped Supabase client', () => {
+  assert.match(listRoute, /requireOwner\(\)/)
+  assert.match(listRoute, /\.from\('buddy_conversations'\)/)
+  assert.match(listRoute, /\.eq\('owner_id', owner\.userId\)/)
+  assert.doesNotMatch(listRoute, /requireBuddyUser|\bpg\b/)
 })
 
 test('message route verifies conversation ownership before returning rows', () => {
-  assert.match(messagesRoute, /requireBuddyUser\(request\)/)
+  assert.match(messagesRoute, /requireOwner\(\)/)
   assert.match(messagesRoute, /await params/)
-  assert.match(messagesRoute, /from buddy_conversations where id = \$1 and owner_id = \$2/)
-  assert.match(messagesRoute, /from buddy_messages where conversation_id = \$1 and owner_id = \$2/)
+  assert.match(messagesRoute, /isUuid\(id\)/)
+  assert.match(messagesRoute, /\.from\('buddy_conversations'\)[\s\S]*\.eq\('id', id\)[\s\S]*\.eq\('owner_id', owner\.userId\)/)
+  assert.match(messagesRoute, /\.from\('buddy_messages'\)[\s\S]*\.eq\('conversation_id', id\)[\s\S]*\.eq\('owner_id', owner\.userId\)/)
 })
 
-test('chat route persists the grounded exchange and returns conversationId', () => {
-  assert.match(chatRoute, /requireBuddyUser\(request\)/)
-  assert.match(chatRoute, /buddy_conversations/)
-  assert.match(chatRoute, /buddy_messages/)
-  assert.match(chatRoute, /conversationId/)
-  assert.match(chatRoute, /Authorization: `Bearer \$\{user\.accessToken\}`/)
-  assert.match(chatRoute, /with created as \(/)
-  assert.match(chatRoute, /insert into buddy_messages[\s\S]*select \$1, created\.id/)
-  assert.match(chatRoute, /returning conversation_id/)
+test('chat route streams SSE through RPCs and saves the user message before the model call', () => {
+  assert.match(chatRoute, /requireOwner\(\)/)
+  assert.match(chatRoute, /parseJson\(request, ChatBodySchema\)/)
+  assert.match(chatRoute, /checkKillSwitch\(policy\.settings\)/)
+  assert.match(chatRoute, /rpc\('buddy_start_chat_turn'/)
+  assert.match(chatRoute, /rpc\('buddy_finish_chat_turn'/)
+  assert.match(chatRoute, /rpc\('buddy_fail_chat_turn'/)
+  assert.match(chatRoute, /loadChatContext\(owner\.supabase, conversationId, userMessageId\)/)
+  assert.match(chatRoute, /streamCompletion\(provider, context\.messages/)
+  assert.match(chatRoute, /text\/event-stream/)
+  assert.match(chatRoute, /send\('start'/)
+  assert.match(chatRoute, /send\('delta'/)
+  assert.match(chatRoute, /send\('done'/)
+  assert.match(chatRoute, /send\('error'/)
+  assert.match(chatRoute, /retryOf: userMessageId/)
+  assert.match(chatRoute, /p_stopped: args\.stopped/)
+  assert.doesNotMatch(chatRoute, /requireBuddyUser|\bpg\b|SERVICE_ROLE|FIRECRAWL/)
+  const startAt = chatRoute.indexOf("rpc('buddy_start_chat_turn'")
+  const streamAt = chatRoute.indexOf('streamCompletion(provider')
+  assert.ok(startAt > 0 && streamAt > 0 && startAt < streamAt, 'user message must be saved before the model call')
 })
 
-test('chat screen uses apiFetch and the error taxonomy, with no placeholder page', () => {
+test('chat screen streams /api/chat with stop and retry, with no placeholder page', () => {
   assert.match(chatPage, /ChatWorkspace/)
+  assert.match(chatPage, /requireOwner\(\)/)
   assert.doesNotMatch(chatPage, /EmptyState/)
   assert.match(workspace, /useApiFetch/)
   assert.match(workspace, /chatErrorMessage/)
-  assert.match(workspace, /\/api\/workspace\/conversations/)
-  assert.match(workspace, /\/api\/buddy\/chat/)
+  assert.match(workspace, /fetch\('\/api\/chat'/)
+  assert.doesNotMatch(workspace, /\/api\/buddy\/chat/)
+  assert.match(workspace, /readSse/)
+  assert.match(workspace, /event === 'delta'/)
+  assert.match(workspace, /event === 'done'/)
+  assert.match(workspace, /event === 'error'/)
+  assert.match(workspace, /Stop/)
+  assert.match(workspace, /Retry/)
+  assert.match(workspace, /retryOf/)
+  assert.match(workspace, /AbortController/)
 })
 
-test('conversation, message and chat routes return clean 500 JSON on database or parse failure', () => {
-  for (const source of [listRoute, messagesRoute, chatRoute]) {
-    assert.match(source, /try \{/)
-    assert.match(source, /catch \{/)
-    assert.match(source, /status: 500/)
-  }
-  assert.match(chatRoute, /response\.json\(\)/)
-  assert.match(chatRoute, /const UUID = /)
-  assert.match(messagesRoute, /const UUID = /)
-  assert.match(messagesRoute, /!UUID\.test\(id\)[\s\S]*?Conversation not found\.[\s\S]*?status: 404/)
-})
-
-test('chat route rejects a malformed conversation id before querying the database', () => {
-  const formatCheck = chatRoute.search(/!UUID\.test\(requestedConversation\)/)
-  const firstQuery = chatRoute.search(/pool\.query\(/)
-  assert.ok(formatCheck > -1, 'chat route must validate the conversation id format')
-  assert.ok(firstQuery > -1, 'chat route must query the database')
-  assert.ok(formatCheck < firstQuery, 'format check must run before the first query')
-})
-
-test('follow-ups load owner-scoped history and forward prior turns to the model', () => {
-  assert.match(chatRoute, /from buddy_messages where conversation_id = \$1 and owner_id = \$2/)
-  assert.match(chatRoute, /body: JSON\.stringify\(\{ prompt, provider, history \}\)/)
-  assert.match(gateway, /function cleanHistory\(value: unknown\)/)
-  assert.match(gateway, /\.\.\.history\.map\(\(turn\) => \(\{ role: turn\.role, content: turn\.content \}\)\)/)
-  assert.match(gateway, /\.\.\.history\.map\(\(turn\) => \(\{ role: turn\.role === 'assistant' \? 'model' : 'user'/)
-})
-
-test('model config uses current model IDs and has no retired IDs', () => {
-  assert.match(gateway, /const DEFAULT_GROQ_MODEL = 'openai\/gpt-oss-120b'/)
-  assert.match(gateway, /const DEFAULT_GOOGLE_MODEL = 'gemini-3\.8-flash'/)
-  assert.match(gateway, /Deno\.env\.get\('GROQ_MODEL'\)/)
-  assert.match(gateway, /Deno\.env\.get\('GOOGLE_MODEL'\)/)
+test('model config uses current model IDs in one file and has no retired IDs', () => {
+  assert.match(modelConfig, /groq: 'openai\/gpt-oss-120b'/)
+  assert.match(modelConfig, /google: 'gemini-3\.8-flash'/)
+  assert.match(modelConfig, /GROQ_MODEL/)
+  assert.match(modelConfig, /GOOGLE_MODEL/)
   assert.match(bud, /groq\/openai\/gpt-oss-120b/)
   assert.match(bud, /google\/gemini-3\.8-flash/)
-  for (const source of [gateway, bud]) {
+  for (const source of [modelConfig, bud, gateway]) {
     assert.doesNotMatch(source, /llama-3\.3-70b-versatile|gemini-2\.0-flash/)
   }
 })
 
-test('ChatWorkspace ignores stale send results after the user switches threads', () => {
+test('ChatWorkspace ignores stale stream results after the user switches threads', () => {
   assert.match(workspace, /threadTokenRef/)
   assert.match(workspace, /threadTokenRef\.current !== requestToken/)
   assert.match(workspace, /const requestToken = threadTokenRef\.current/)
-  assert.match(workspace, /const conversationForSend = selectedId/)
+  assert.match(workspace, /const conversationForSend = mode\.kind === 'send' \? selectedId : mode\.conversationId/)
 })

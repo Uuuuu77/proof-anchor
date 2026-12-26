@@ -1,45 +1,68 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { Pool } from 'pg'
-import { requireBuddyUser } from '@/lib/server/auth'
+import { z } from 'zod'
+import { isSameOrigin, requireOwner } from '@/server/auth'
 import { runNodesGet, runNodesPost } from '@/lib/buddyNode'
+import { apiError, authFailureResponse, failureResponse } from '@/server/respond'
+import { parseJson } from '@/server/validate'
 
-const pool = new Pool({ connectionString: process.env.POSTGRES_PRISMA_URL ?? process.env.POSTGRES_URL })
+const NodeBodySchema = z.union([
+  z.object({
+    name: z.string().max(200).optional(),
+    allowlist: z.array(z.string().max(200)).max(100).optional(),
+  }),
+  z.null(),
+])
 
-export async function GET(request: NextRequest) {
-  const user = await requireBuddyUser(request)
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+export async function GET() {
+  const auth = await requireOwner()
+  if (auth.ok === false) return authFailureResponse(auth)
+  const { owner } = auth
 
   const result = await runNodesGet({
     now: Date.now(),
     load: async () => {
-      const { rows } = await pool.query(
-        'select id, name, allowlist, last_seen_at from buddy_nodes where owner_id = $1 order by name',
-        [user.id],
-      )
-      return rows
+      const { data, error } = await owner.supabase
+        .from('buddy_nodes')
+        .select('id,name,allowlist,last_seen_at')
+        .eq('owner_id', owner.userId)
+        .order('name')
+      if (error) throw new Error(error.message)
+      return data ?? []
     },
   })
   return NextResponse.json(result.body, { status: result.status })
 }
 
 export async function POST(request: NextRequest) {
-  const user = await requireBuddyUser(request)
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const auth = await requireOwner()
+  if (auth.ok === false) return authFailureResponse(auth)
+  const { owner } = auth
 
-  const body = await request.json().catch(() => null)
+  if (!isSameOrigin(request)) {
+    return apiError(403, 'bad_origin', 'This request came from another site.', 'Use the Buddy app directly.')
+  }
+  const parsed = await parseJson(request, NodeBodySchema)
+  if (parsed.ok === false) return failureResponse(parsed)
+
   const result = await runNodesPost({
-    body,
+    body: parsed.data,
     now: Date.now(),
     persist: async ({ name, allowlist }) => {
-      const { rows } = await pool.query(
-        `insert into buddy_nodes (owner_id, name, allowlist, last_seen_at)
-         values ($1, $2, $3::jsonb, now())
-         on conflict (owner_id, name)
-         do update set allowlist = excluded.allowlist, last_seen_at = now()
-         returning id, name, allowlist, last_seen_at`,
-        [user.id, name, JSON.stringify(allowlist)],
-      )
-      return rows[0] ?? null
+      const { data, error } = await owner.supabase
+        .from('buddy_nodes')
+        .upsert(
+          {
+            owner_id: owner.userId,
+            name,
+            allowlist,
+            last_seen_at: new Date().toISOString(),
+          },
+          { onConflict: 'owner_id,name' },
+        )
+        .select('id,name,allowlist,last_seen_at')
+        .single()
+      if (error) throw new Error(error.message)
+      return data ?? null
     },
   })
   return NextResponse.json(result.body, { status: result.status })

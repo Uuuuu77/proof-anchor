@@ -1,27 +1,16 @@
-'use client'
+import { SignInScreen } from '@/components/SignInScreen'
 
-import { useEffect } from 'react'
-import { useRouter } from 'next/navigation'
-import AuthGate from '@/components/AuthGate'
-import { AuthProvider, useAuth } from '@/hooks/useAuth'
-
-function RedirectSignedInUser() {
-  const { session } = useAuth()
-  const router = useRouter()
-
-  useEffect(() => {
-    if (session) router.replace('/')
-  }, [router, session])
-
-  return null
-}
-
-export default function SignInPage() {
-  return (
-    <AuthProvider>
-      <AuthGate>
-        <RedirectSignedInUser />
-      </AuthGate>
-    </AuthProvider>
-  )
+export default async function SignInPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string }>
+}) {
+  const params = await searchParams
+  const initialError =
+    params.error === 'callback'
+      ? 'Sign-in could not be completed. Please try again.'
+      : params.error === 'config'
+        ? 'Sign-in is not configured on this deployment.'
+        : ''
+  return <SignInScreen initialError={initialError} />
 }

@@ -1,19 +1,20 @@
-import { NextRequest, NextResponse } from 'next/server'
-import { Pool } from 'pg'
-import { requireBuddyUser } from '@/lib/server/auth'
+import { NextResponse } from 'next/server'
+import { requireOwner } from '@/server/auth'
+import { apiError, authFailureResponse } from '@/server/respond'
 
-const pool = new Pool({ connectionString: process.env.POSTGRES_PRISMA_URL ?? process.env.POSTGRES_URL })
-
-export async function GET(request: NextRequest) {
-  const user = await requireBuddyUser(request)
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+export async function GET() {
+  const auth = await requireOwner()
+  if (auth.ok === false) return authFailureResponse(auth)
+  const { owner } = auth
   try {
-    const { rows } = await pool.query(
-      'select id, title, created_at from buddy_conversations where owner_id = $1 order by created_at desc',
-      [user.id],
-    )
-    return NextResponse.json(rows)
+    const { data, error } = await owner.supabase
+      .from('buddy_conversations')
+      .select('id,title,created_at')
+      .eq('owner_id', owner.userId)
+      .order('created_at', { ascending: false })
+    if (error) return apiError(503, 'database_down', 'Conversations could not be loaded.', 'Try again in a moment.')
+    return NextResponse.json(data ?? [])
   } catch {
-    return NextResponse.json({ error: 'Conversations could not be loaded.' }, { status: 500 })
+    return apiError(503, 'database_down', 'Conversations could not be loaded.', 'Try again in a moment.')
   }
 }

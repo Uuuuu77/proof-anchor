@@ -1,7 +1,6 @@
 project_id = "fuanoafqqoqscokxiozb"
 
+# Retired gateway. The deployed function is a deny-all 401 stub; chat moved to
+# the Next.js route /api/chat.
 [functions.buddy-chat]
-verify_jwt = true
-
-[functions.buddy-model-health]
 verify_jwt = true

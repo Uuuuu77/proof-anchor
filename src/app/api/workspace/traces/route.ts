@@ -1,75 +1,97 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { Pool } from 'pg'
-import { requireBuddyUser } from '@/lib/server/auth'
+import { z } from 'zod'
+import { isSameOrigin, requireOwner } from '@/server/auth'
 import { traceSummary } from '@/lib/traceReview'
+import { apiError, authFailureResponse, failureResponse } from '@/server/respond'
+import { parseJson, uuidSchema } from '@/server/validate'
 
-const pool = new Pool({ connectionString: process.env.POSTGRES_PRISMA_URL ?? process.env.POSTGRES_URL })
+const TraceReviewSchema = z.object({
+  traceEventId: uuidSchema,
+  annotation: z.string().trim().min(1, 'Annotation is required.').max(4000, 'Annotation is too long.'),
+})
 
+const LimitSchema = z.coerce.number().int().min(1).max(100)
+
+type ReviewRow = { id: string; annotation: string | null; annotated_at: string | null }
 type TraceRow = {
   id: string
   event_type: string
   payload: unknown
   task_id: string | null
   created_at: string
-  review_id: string | null
-  annotation: string | null
-  annotated_at: string | null
+  buddy_trace_reviews?: ReviewRow[] | ReviewRow | null
 }
 
 export async function GET(request: NextRequest) {
-  const user = await requireBuddyUser(request)
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const auth = await requireOwner()
+  if (auth.ok === false) return authFailureResponse(auth)
+  const { owner } = auth
 
-  const limit = Math.min(Number(new URL(request.url).searchParams.get('limit') ?? '30') || 30, 100)
-  const { rows } = await pool.query<TraceRow>(
-    `select e.id, e.event_type, e.payload, e.task_id, e.created_at,
-            r.id as review_id, r.annotation, r.annotated_at
-     from buddy_task_events e
-     left join buddy_trace_reviews r
-       on r.trace_event_id = e.id and r.owner_id = e.owner_id
-     where e.owner_id = $1
-     order by e.created_at desc
-     limit $2`,
-    [user.id, limit],
-  )
-  return NextResponse.json(rows.map((row) => ({
-    id: row.id,
-    eventType: row.event_type,
-    payload: row.payload,
-    taskId: row.task_id,
-    createdAt: row.created_at,
-    reviewId: row.review_id,
-    annotation: row.annotation ?? '',
-    annotatedAt: row.annotated_at,
-    reviewed: Boolean(row.annotated_at && row.annotation && row.annotation.trim().length > 0),
-    summary: traceSummary(row.payload),
-  })))
+  const parsedLimit = LimitSchema.safeParse(new URL(request.url).searchParams.get('limit') ?? '30')
+  const limit = parsedLimit.success ? parsedLimit.data : 30
+
+  try {
+    const { data, error } = await owner.supabase
+      .from('buddy_task_events')
+      .select('id,event_type,payload,task_id,created_at,buddy_trace_reviews!trace_event_id(id,annotation,annotated_at)')
+      .eq('owner_id', owner.userId)
+      .order('created_at', { ascending: false })
+      .limit(limit)
+    if (error) return apiError(503, 'database_down', 'Trace events could not be loaded.', 'Try again in a moment.')
+
+    return NextResponse.json(((data ?? []) as TraceRow[]).map((row) => {
+      const review = Array.isArray(row.buddy_trace_reviews) ? row.buddy_trace_reviews[0] : row.buddy_trace_reviews
+      return {
+        id: row.id,
+        eventType: row.event_type,
+        payload: row.payload,
+        taskId: row.task_id,
+        createdAt: row.created_at,
+        reviewId: review?.id ?? null,
+        annotation: review?.annotation ?? '',
+        annotatedAt: review?.annotated_at ?? null,
+        reviewed: Boolean(review?.annotated_at && review.annotation && review.annotation.trim().length > 0),
+        summary: traceSummary(row.payload),
+      }
+    }))
+  } catch {
+    return apiError(503, 'database_down', 'Trace events could not be loaded.', 'Try again in a moment.')
+  }
 }
 
 export async function POST(request: NextRequest) {
-  const user = await requireBuddyUser(request)
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const auth = await requireOwner()
+  if (auth.ok === false) return authFailureResponse(auth)
+  const { owner } = auth
 
-  const body = await request.json().catch(() => null)
-  const traceEventId = typeof body?.traceEventId === 'string' ? body.traceEventId : ''
-  const annotation = typeof body?.annotation === 'string' ? body.annotation.trim().slice(0, 4000) : ''
-  if (!traceEventId) return NextResponse.json({ error: 'traceEventId is required.' }, { status: 400 })
-  if (!annotation) return NextResponse.json({ error: 'Annotation is required.' }, { status: 400 })
+  if (!isSameOrigin(request)) {
+    return apiError(403, 'bad_origin', 'This request came from another site.', 'Use the Buddy app directly.')
+  }
+  const parsed = await parseJson(request, TraceReviewSchema)
+  if (parsed.ok === false) return failureResponse(parsed)
+  const { traceEventId, annotation } = parsed.data
 
-  const { rowCount: owns } = await pool.query(
-    'select 1 from buddy_task_events where id = $1 and owner_id = $2',
-    [traceEventId, user.id],
-  )
-  if (!owns) return NextResponse.json({ error: 'Trace not found.' }, { status: 404 })
+  try {
+    const owns = await owner.supabase
+      .from('buddy_task_events')
+      .select('id')
+      .eq('id', traceEventId)
+      .eq('owner_id', owner.userId)
+      .maybeSingle()
+    if (owns.error) return apiError(503, 'database_down', 'Trace could not be loaded.', 'Try again in a moment.')
+    if (!owns.data) return apiError(404, 'not_found', 'Trace not found.', 'Reload the trace list.')
 
-  const { rows } = await pool.query(
-    `insert into buddy_trace_reviews (owner_id, trace_event_id, annotation, annotated_at)
-     values ($1, $2, $3, now())
-     on conflict (owner_id, trace_event_id)
-     do update set annotation = excluded.annotation, annotated_at = now()
-     returning id, trace_event_id, annotation, annotated_at`,
-    [user.id, traceEventId, annotation],
-  )
-  if (!rows[0]) return NextResponse.json({ error: 'Annotation could not be saved.' }, { status: 500 })
-  return NextResponse.json(rows[0], { status: 201 })
+    const { data, error } = await owner.supabase
+      .from('buddy_trace_reviews')
+      .upsert(
+        { owner_id: owner.userId, trace_event_id: traceEventId, annotation, annotated_at: new Date().toISOString() },
+        { onConflict: 'owner_id,trace_event_id' },
+      )
+      .select('id,trace_event_id,annotation,annotated_at')
+      .single()
+    if (error || !data) return apiError(503, 'database_down', 'Annotation could not be saved.', 'Try again in a moment.')
+    return NextResponse.json(data, { status: 201 })
+  } catch {
+    return apiError(503, 'database_down', 'Annotation could not be saved.', 'Try again in a moment.')
+  }
 }

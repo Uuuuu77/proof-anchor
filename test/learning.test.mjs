@@ -117,6 +117,6 @@ test('learning route rejects bad input with 400', () => {
 
 test('learning route requires an allowlisted user and calls runLearningPost', () => {
   const route = fs.readFileSync('src/app/api/workspace/learning/route.ts', 'utf8')
-  assert.match(route, /requireBuddyUser\(request\)/)
-  assert.match(route, /runLearningPost\(\{ runs: body\?\.runs, updated \}\)/)
+  assert.match(route, /requireOwner\(\)/)
+  assert.match(route, /runLearningPost\(\{ runs: parsed\.data\.runs, updated \}\)/)
 })

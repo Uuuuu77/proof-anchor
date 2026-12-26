@@ -42,7 +42,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-dvh bg-background">
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-border bg-surface-1 px-4 py-5 lg:flex">
-        <Link href="/today" className="flex items-center gap-2.5 px-2 pb-6 text-text-1">
+        <Link href="/chat" className="flex items-center gap-2.5 px-2 pb-6 text-text-1">
           <BuddyMark className="h-8 w-8 text-live" />
           <span>
             <strong className="block text-base tracking-tight">buddy</strong>
@@ -93,7 +93,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <div className="lg:pl-64">
         <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-border bg-background/90 px-3 backdrop-blur sm:px-6">
-          <Link href="/today" className="flex items-center gap-2 text-text-1 lg:hidden">
+          <Link href="/chat" className="flex items-center gap-2 text-text-1 lg:hidden">
             <BuddyMark className="h-6 w-6 text-live" />
             <span className="text-sm font-medium">buddy</span>
           </Link>

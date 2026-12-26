@@ -1,5 +1,11 @@
 # Phase 1 live checklist
 
+> **Superseded by v9 P0.** The Edge gateway, its secrets and the
+> `sync:policy` step are retired. Chat now runs in `/api/chat`, and the
+> `buddy-chat` function is a deny-all stub. Use
+> [buddy-v9-p0.md](buddy-v9-p0.md) for the current deploy steps. This page is
+> kept as history.
+
 Run these steps after PR #25 is merged. The baseline is BLOCKED until step 1 passes.
 Paste the output of each step into the PR or the chat.
 

@@ -26,7 +26,7 @@ function isPrivateIpv4(host: string): boolean {
 export function checkEgress({ url, allowedHosts = [], dataClass = 'P0' }: EgressInput): EgressDecision {
   if (dataClass === 'P2') return { allowed: false, reason: 'P2 data must not leave the machine.' }
   if (typeof url !== 'string' || !url.trim()) return { allowed: false, reason: 'URL is required.' }
-  if (url.includes('\\') || /[\u0000-\u001f\s]/.test(url.trim())) return { allowed: false, reason: 'URL contains unsafe characters.' }
+  if (url.includes('\\') || /[\p{Cc}\s]/u.test(url.trim())) return { allowed: false, reason: 'URL contains unsafe characters.' }
 
   let parsed: URL
   try {

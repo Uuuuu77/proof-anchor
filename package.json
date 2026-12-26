@@ -5,17 +5,20 @@
   "type": "module",
   "scripts": {
     "dev": "next dev",
+    "prebuild": "node scripts/verify-models.mjs --if-configured",
     "build": "next build",
     "build:dev": "next build",
     "lint": "eslint .",
     "preview": "next start",
     "test": "node --test test/*.test.mjs",
-    "ci": "npm test && npm run gate:regression && npm run build",
+    "ci": "npm test && npm run gate:regression && npm run lint && npm run typecheck && npm run build",
     "gate:regression": "node scripts/eval-report.mjs",
     "icons": "node scripts/build-icons.mjs",
     "contrast": "node scripts/check-contrast.mjs",
     "seed:buds": "node scripts/seed-buds.mjs",
-    "sync:policy": "node scripts/sync-edge-policy.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "typecheck": "tsc -p tsconfig.app.json --noEmit",
+    "verify:models": "node scripts/verify-models.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",
@@ -68,7 +71,7 @@
     "tailwind-merge": "^2.6.0",
     "tailwindcss-animate": "^1.0.7",
     "vaul": "^0.9.9",
-    "zod": "^3.25.76"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "^9.32.0",

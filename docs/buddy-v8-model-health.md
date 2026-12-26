@@ -1,5 +1,10 @@
 # BUDDY v8: Daily chat model health check
 
+> **Superseded by v9 P0.** The `buddy-model-health` Edge Function is deleted.
+> The probe now runs in the owner-only Next.js route
+> `/api/workspace/model-health`, and its rows are saved through RLS. See
+> [buddy-v9-p0.md](buddy-v9-p0.md). This page is kept as history.
+
 Status: ready for review on branch `buddy-v8-model-health` (PR #60). The
 Check now follow-up is on branch `buddy-v8-model-health-check-now`, stacked on
 PR #60.
