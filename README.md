@@ -22,7 +22,7 @@ Buddy is John's private, Supabase-authenticated operating workspace for grounded
    SELECT id FROM auth.users WHERE lower(email) = lower('john@example.com');
    ```
 7. Run the two verification queries at the end of `supabase/migrations/20260924150000_secure_buddy_workspace.sql`. They must show RLS enabled and policies that require membership plus ownership.
-8. Configure Edge Function secrets: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `BUDDY_ALLOWED_EMAIL`, `GROQ_API_KEY`, and `GOOGLE_AI_API_KEY`. Optional model overrides: `GROQ_MODEL` (default `openai/gpt-oss-120b`) and `GOOGLE_MODEL` (default `gemini-3.8-flash`). Optional price overrides for the daily budget: `GROQ_INPUT_USD_PER_MTOK`, `GROQ_OUTPUT_USD_PER_MTOK`, `GOOGLE_INPUT_USD_PER_MTOK`, `GOOGLE_OUTPUT_USD_PER_MTOK`. See [docs/buddy-v8-chat-budget.md](docs/buddy-v8-chat-budget.md). Then deploy `buddy-chat`.
+8. Configure Edge Function secrets: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `BUDDY_ALLOWED_EMAIL`, `GROQ_API_KEY`, and `GOOGLE_AI_API_KEY`. Optional model overrides: `GROQ_MODEL` (default `openai/gpt-oss-120b`) and `GOOGLE_MODEL` (default `gemini-3.8-flash`). Optional price overrides for the daily budget: `GROQ_INPUT_USD_PER_MTOK`, `GROQ_OUTPUT_USD_PER_MTOK`, `GOOGLE_INPUT_USD_PER_MTOK`, `GOOGLE_OUTPUT_USD_PER_MTOK`. See [docs/buddy-v8-chat-budget.md](docs/buddy-v8-chat-budget.md). Then deploy `buddy-chat` and `buddy-model-health` (`supabase functions deploy <name> --project-ref fuanoafqqoqscokxiozb`, keep `verify_jwt` on). The model health check uses the same Edge secrets and runs on the first Chat load after 24 hours; see [docs/buddy-v8-model-health.md](docs/buddy-v8-model-health.md).
 
 ## Phase 1 live verification
 

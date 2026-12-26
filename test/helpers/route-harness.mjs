@@ -59,6 +59,7 @@ export async function loadRoute(routePath) {
     [/from ['"]next\/server['"]/, `from '${pathToFileURL(stubs.nextServer).href}'`],
     [/from ['"]pg['"]/, `from '${pathToFileURL(stubs.pg).href}'`],
     [/from ['"]@\/lib\/server\/auth['"]/, `from '${pathToFileURL(stubs.auth).href}'`],
+    [/from ['"]@\/lib\/modelHealth(?:\.ts)?['"]/, `from '${pathToFileURL(path.resolve('src/lib/modelHealth.ts')).href}'`],
   ]
   for (const [pattern, replacement] of rewrites) {
     if (source.match(pattern)) source = source.replace(pattern, replacement)

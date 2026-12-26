@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Loader2, MessageSquarePlus, Send } from 'lucide-react'
+import { ModelHealthBanner } from '@/components/chat/ModelHealthBanner'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -216,6 +217,7 @@ export function ChatWorkspace() {
       </aside>
 
       <section className="flex min-h-[60dvh] flex-col rounded-lg border border-border bg-surface-1">
+        <ModelHealthBanner />
         <div className="flex-1 overflow-y-auto p-4">
           {threadState === 'loading' ? (
             <div className="grid gap-3" aria-label="Loading messages">
