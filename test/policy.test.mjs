@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { checkEgress, checkKillSwitch, classifyRisk, denyPaths, enforceBudget, validateBrief } from '../src/lib/policy/index.ts'
+import { calculateTokenCostUsd, checkEgress, checkKillSwitch, classifyRisk, denyPaths, enforceBudget, validateBrief } from '../src/lib/policy/index.ts'
 import { parseBudFile, validateBud, loadBuds, REQUIRED_FIELDS } from '../scripts/seed-buds.mjs'
 import fs from 'node:fs'
 
@@ -121,6 +121,20 @@ test('enforceBudget fails closed on a zero budget or invalid numbers', () => {
   assert.equal(enforceBudget({ spentUsd: 0, budgetUsd: 0 }).allowed, false)
   assert.equal(enforceBudget({ spentUsd: Number.NaN, budgetUsd: 1 }).allowed, false)
   assert.equal(enforceBudget({ spentUsd: -1, budgetUsd: 1 }).allowed, false)
+})
+
+test('calculateTokenCostUsd returns the real cost rounded up to 4 decimals', () => {
+  assert.equal(calculateTokenCostUsd({ inputTokens: 1_000_000, outputTokens: 1_000_000, inputUsdPerMillion: 0.33, outputUsdPerMillion: 0.71 }), 1.04)
+  assert.equal(calculateTokenCostUsd({ inputTokens: 1000, outputTokens: 1000, inputUsdPerMillion: 0.33, outputUsdPerMillion: 0.71 }), 0.0011)
+  assert.equal(calculateTokenCostUsd({ inputTokens: 1000, outputTokens: 0, inputUsdPerMillion: 1, outputUsdPerMillion: 1 }), 0.001)
+  assert.equal(calculateTokenCostUsd({ inputTokens: 1, outputTokens: 0, inputUsdPerMillion: 0.33, outputUsdPerMillion: 0.71 }), 0.0001)
+  assert.equal(calculateTokenCostUsd({ inputTokens: 0, outputTokens: 0, inputUsdPerMillion: 1, outputUsdPerMillion: 1 }), 0)
+})
+
+test('calculateTokenCostUsd returns NaN for invalid inputs', () => {
+  assert.ok(Number.isNaN(calculateTokenCostUsd({ inputTokens: -1, outputTokens: 0, inputUsdPerMillion: 1, outputUsdPerMillion: 1 })))
+  assert.ok(Number.isNaN(calculateTokenCostUsd({ inputTokens: Number.NaN, outputTokens: 0, inputUsdPerMillion: 1, outputUsdPerMillion: 1 })))
+  assert.ok(Number.isNaN(calculateTokenCostUsd({ inputTokens: 0, outputTokens: 0, inputUsdPerMillion: Number.POSITIVE_INFINITY, outputUsdPerMillion: 1 })))
 })
 
 test('checkKillSwitch allows only an explicit false flag', () => {

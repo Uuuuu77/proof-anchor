@@ -46,6 +46,9 @@ function stubFetch(state) {
     if (href.endsWith('/auth/v1/user')) return json({ id: 'user-1', email: 'john@example.com' })
     if (href.includes('/rest/v1/buddy_settings')) return state.settingsUnreadable ? new Response('', { status: 500 }) : json([state.settings ?? OK_SETTINGS])
     if (href.includes('/rest/v1/buddy_tasks')) return json(state.tasks ?? [])
+    if (href.includes('/rest/v1/buddy_task_events') && (init.method ?? 'GET') === 'GET') {
+      return state.eventsUnreadable ? new Response('', { status: 500 }) : json(state.events ?? [])
+    }
     if (href.includes('/rest/v1/buddy_buds')) return json(state.buds ?? [])
     if (href.includes('api.groq.com')) return state.groq ? state.groq() : json({ error: { message: 'groq down' } }, 500)
     if (href.includes('generativelanguage.googleapis.com')) return state.google ? state.google() : json({ error: { message: 'google down' } }, 500)
@@ -197,4 +200,112 @@ test('provider model IDs can be overridden by Edge secrets', async () => {
     delete env.GROQ_MODEL
     delete env.GOOGLE_MODEL
   }
+})
+
+test('Groq token usage stores the real cost on the model_call event', async () => {
+  const calls = stubFetch({
+    groq: () => json({
+      choices: [{ message: { content: 'Short answer' } }],
+      usage: { prompt_tokens: 1000, completion_tokens: 1000 },
+    }),
+  })
+  const response = await handler(request())
+  assert.equal(response.status, 200)
+  const events = inserts(calls, 'buddy_task_events').map((call) => call.body)
+  const modelCall = events.find((event) => event.event_type === 'model_call')
+  assert.ok(modelCall, 'model_call event missing')
+  // 1000 * 0.33 / 1M + 1000 * 0.71 / 1M = 0.00104, rounded up to 4 decimals.
+  assert.equal(modelCall.cost_usd, 0.0011)
+  assert.equal(modelCall.payload.input_tokens, 1000)
+  assert.equal(modelCall.payload.output_tokens, 1000)
+  assert.equal(modelCall.payload.cost_estimated, false)
+})
+
+test('Google token usage includes thinking tokens in the stored cost', async () => {
+  const calls = stubFetch({
+    buds: [{ slug: 'coding', model_policy: { providers: ['google'] } }],
+    google: () => json({
+      candidates: [{ content: { parts: [{ text: 'Google answer' }] } }],
+      usageMetadata: { promptTokenCount: 1000, candidatesTokenCount: 1000, thoughtsTokenCount: 500 },
+    }),
+  })
+  const response = await handler(request({ prompt: 'hi', provider: 'google' }))
+  assert.equal(response.status, 200)
+  const events = inserts(calls, 'buddy_task_events').map((call) => call.body)
+  const modelCall = events.find((event) => event.event_type === 'model_call')
+  assert.ok(modelCall, 'model_call event missing')
+  // 1000 * 0.75 / 1M + 1500 * 3.75 / 1M = 0.006375, rounded up to 4 decimals.
+  assert.equal(modelCall.cost_usd, 0.0064)
+  assert.equal(modelCall.payload.input_tokens, 1000)
+  assert.equal(modelCall.payload.output_tokens, 1500)
+  assert.equal(modelCall.payload.cost_estimated, false)
+})
+
+test('missing token usage falls back to the safe estimate and flags it', async () => {
+  const calls = stubFetch({ groq: () => json({ choices: [{ message: { content: 'No usage' } }] }) })
+  const response = await handler(request())
+  assert.equal(response.status, 200)
+  const events = inserts(calls, 'buddy_task_events').map((call) => call.body)
+  const modelCall = events.find((event) => event.event_type === 'model_call')
+  assert.ok(modelCall, 'model_call event missing')
+  assert.equal(modelCall.cost_usd, 0.001)
+  assert.equal(modelCall.payload.input_tokens, null)
+  assert.equal(modelCall.payload.output_tokens, null)
+  assert.equal(modelCall.payload.cost_estimated, true)
+})
+
+test('price secrets override the default per-million rates', async () => {
+  env.GROQ_INPUT_USD_PER_MTOK = '1'
+  env.GROQ_OUTPUT_USD_PER_MTOK = '2'
+  try {
+    const calls = stubFetch({
+      groq: () => json({
+        choices: [{ message: { content: 'Override price' } }],
+        usage: { prompt_tokens: 1000, completion_tokens: 1000 },
+      }),
+    })
+    const response = await handler(request())
+    assert.equal(response.status, 200)
+    const events = inserts(calls, 'buddy_task_events').map((call) => call.body)
+    const modelCall = events.find((event) => event.event_type === 'model_call')
+    assert.ok(modelCall, 'model_call event missing')
+    assert.equal(modelCall.cost_usd, 0.003)
+  } finally {
+    delete env.GROQ_INPUT_USD_PER_MTOK
+    delete env.GROQ_OUTPUT_USD_PER_MTOK
+  }
+})
+
+test('chat model_call spend counts toward the daily budget', async () => {
+  const calls = stubFetch({
+    settings: { ...OK_SETTINGS, daily_budget_usd: 0.5 },
+    tasks: [],
+    events: [{ cost_usd: 0.6 }],
+  })
+  const response = await handler(request())
+  assert.equal(response.status, 429)
+  const body = await response.json()
+  assert.equal(body.budget_exceeded, true)
+  assert.match(body.error, /budget/i)
+  assert.equal(providerCalls(calls).length, 0)
+  const budgetEvents = calls.filter((call) => call.method === 'GET' && call.url.includes('/rest/v1/buddy_task_events'))
+  assert.equal(budgetEvents.length, 1)
+  assert.match(budgetEvents[0].url, /event_type=eq\.model_call/)
+  assert.match(budgetEvents[0].url, /task_id=is\.null/)
+  assert.match(budgetEvents[0].url, /created_at=gte\./)
+  const events = inserts(calls, 'buddy_task_events').map((call) => call.body)
+  assert.ok(events.some((event) => event.event_type === 'policy_decision' && event.payload.policy === 'enforceBudget' && event.payload.spent_usd === 0.6))
+})
+
+test('unreadable chat spend fails closed and makes no model call', async () => {
+  const calls = stubFetch({
+    settings: { ...OK_SETTINGS, daily_budget_usd: 1 },
+    eventsUnreadable: true,
+  })
+  const response = await handler(request())
+  assert.equal(response.status, 429)
+  const body = await response.json()
+  assert.equal(body.budget_exceeded, true)
+  assert.match(body.error, /Budget values are invalid/)
+  assert.equal(providerCalls(calls).length, 0)
 })

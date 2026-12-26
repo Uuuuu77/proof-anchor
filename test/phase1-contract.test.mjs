@@ -44,7 +44,7 @@ test('memories gain provenance columns with a source check', () => {
 })
 
 test('the gateway calls checkKillSwitch and enforceBudget before any model call', () => {
-  assert.match(edge, /import \{ checkKillSwitch, enforceBudget \} from '\.\/policy\/index\.ts'/)
+  assert.match(edge, /import \{[^}]*checkKillSwitch[^}]*enforceBudget[^}]*\} from '\.\/policy\/index\.ts'/)
   const killAt = edge.indexOf('checkKillSwitch(settings)')
   const budgetAt = edge.indexOf('enforceBudget({')
   const callAt = edge.indexOf('await callTextProvider(')
