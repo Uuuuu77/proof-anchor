@@ -1,6 +1,8 @@
 # BUDDY v8: Daily chat model health check
 
-Status: ready for review on branch `buddy-v8-model-health`.
+Status: ready for review on branch `buddy-v8-model-health` (PR #60). The
+Check now follow-up is on branch `buddy-v8-model-health-check-now`, stacked on
+PR #60.
 
 ## Problem
 
@@ -30,12 +32,15 @@ configured Groq and Google models still answer.
   time. The table has owner-scoped RLS for reads. The app role cannot insert,
   update or delete rows; the server route writes them with the server database
   connection.
-- New route `GET /api/workspace/model-health` in
-  `src/app/api/workspace/model-health/route.ts`. It needs the allowlisted user.
-  It reads the latest rows. If either provider has no row or its latest check
-  is at least 24 hours old, it calls the Edge Function with the user's session,
-  saves both results, then returns the state. There is no cron job and no
-  GitHub workflow.
+- Route `src/app/api/workspace/model-health/route.ts`. Both methods need the
+  allowlisted user.
+  - `GET` reads the latest rows. If either provider has no row or its latest
+    check is at least 24 hours old, it calls the Edge Function with the user's
+    session, saves both results, then returns the state. There is no cron job
+    and no GitHub workflow.
+  - `POST` is the manual Check now action. It runs the probe even when the last
+    check is fresh, saves both results, then returns the state. If the probe
+    cannot run, it returns the last state with a `checkError` message.
 - New helper `src/lib/modelHealth.ts` validates the probe response, decides if
   a check is due and builds the state: `ok`, `failed`, `stale` or `unknown`.
 - New `ModelHealthBanner` in `src/components/chat/ModelHealthBanner.tsx`, shown
@@ -45,6 +50,10 @@ configured Groq and Google models still answer.
   - `Model check is stale`: the 24-hour check could not run; the last saved
     result and the error show.
   - `Model health: not checked yet` or `Model health: unavailable`.
+  - A Check now button in the banner calls the `POST` route. It is disabled
+    while the probe runs and updates the banner from the response. If the
+    probe cannot run or save, the banner keeps the current state and shows the
+    error.
 - `supabase/config.toml` sets `verify_jwt = true` for `buddy-model-health`.
 
 ## How the daily run works
@@ -56,6 +65,10 @@ as chat and needs no extra scheduler or secret. If the check cannot run, the
 last saved state stays visible and is marked `stale` or `unknown` with a
 `checkError` message. A stored failure stays visible until a later run passes.
 
+The Check now button runs the same probe at any time, without the 24-hour
+wait. Use it right after changing `GROQ_MODEL`, `GOOGLE_MODEL`, or a provider
+key. Each press makes up to two provider calls, still outside the chat budget.
+
 ## Boundaries
 
 - The chat gateway (`buddy-chat`) and its API are unchanged.
@@ -65,16 +78,23 @@ last saved state stays visible and is marked `stale` or `unknown` with a
   `buddy-chat` already uses.
 - The probes do not pass through the kill switch or the chat budget gate. They
   are not written to `buddy_task_events` and do not count toward the daily chat
-  budget. One daily run makes two small provider calls at most.
-- No manual "check now" button. A check runs when the data is missing or older
-  than 24 hours. To force a run, delete the rows for the owner or wait.
+  budget. One automatic run makes two small provider calls at most, and each
+  Check now press makes up to two more.
+- The Check now action can run the probe at any time for the allowlisted
+  owner. It bypasses the 24-hour wait. To make the next Chat load run the
+  automatic check, delete the owner's rows or wait 24 hours.
 - No pruning of old rows. Two rows per day is small; the route reads the latest
   20 rows.
 - No new destination. No fake data.
 
 ## What to deploy
 
-1. Merge the PR.
+This follow-up adds only the `POST` route, the Check now button, tests and
+docs. Once PR #60 and its migration and Edge Function are deployed, deploy the
+app on Vercel. The same app deploy applies once both PRs are merged. The steps
+below cover the full feature.
+
+1. Merge PR #60, then this follow-up.
 2. Apply the migration:
    `supabase db push --project-ref fuanoafqqoqscokxiozb`, or paste
    `supabase/migrations/20261226120000_buddy_v8_model_health.sql` in the SQL
@@ -97,28 +117,31 @@ last saved state stays visible and is marked `stale` or `unknown` with a
    limit 4;
    ```
 
-   To see the failure state, break `GROQ_MODEL` in the Edge secrets, delete the
-   owner's rows or wait 24 hours, restart the Edge Function if needed, and load
-   Chat again. The banner must show `Model check failed` with the provider,
-   model and provider error. Then restore the secret. Do not leave the bad
-   model in place.
+   To see the failure state, break `GROQ_MODEL` in the Edge secrets, wait for
+   the Edge Function to pick up the secret (redeploy it if needed), and press
+   Check now in the Chat banner. The banner must show `Model check failed`
+   with the provider, model and provider error. Then restore the secret, wait
+   for the Edge Function to pick it up, and press Check now again. The banner
+   must return to `Models OK`. Do not leave the bad model in place.
 
 ## T3 files touched
 
 - `supabase/migrations/20261226120000_buddy_v8_model_health.sql`: new table.
 - `supabase/functions/buddy-model-health/index.ts`: new Edge Function.
 - `supabase/config.toml`: `verify_jwt = true` for the new function.
+- This Check now follow-up touches no T3 files.
 
 ## Evidence
 
-- `npm test`: 209 tests, 209 pass, 0 fail. New `test/model-health.test.mjs`
+- `npm test`: 213 tests, 213 pass, 0 fail. New `test/model-health.test.mjs`
   covers the probe contract, model ID overrides, provider errors, empty
   replies, timeouts, auth, response validation, the 24-hour rule, state
-  building, route caching and saving, probe failure paths, and the wiring.
+  building, route caching and saving, probe failure paths, Check now, and the
+  wiring.
 - `npm run gate:regression`: 20/20 golden tasks.
 - `npm run build`: passes, and lists `/api/workspace/model-health`.
 - `npx eslint` on the changed app, route, banner and test files: clean.
 - Not tested live: this workspace has no live Groq or Google key, no Supabase
   session and no database access. Provider replies are verified with stubs
-  only. I did not view the banner in a browser. Steps 6 above are still
-  needed.
+  only. I did not view the banner or click Check now in a browser. Steps 6
+  above are still needed.

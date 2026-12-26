@@ -81,6 +81,7 @@ export async function loadRoute(routePath) {
 
   return {
     handler: route.GET ?? route.POST,
+    handlers: { GET: route.GET, POST: route.POST, PUT: route.PUT, DELETE: route.DELETE },
     pg: pg.pgState,
     auth,
     reset() {
