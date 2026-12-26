@@ -1,5 +1,5 @@
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts'
-import { checkKillSwitch, enforceBudget } from './policy/index.ts'
+import { calculateTokenCostUsd, checkKillSwitch, enforceBudget } from './policy/index.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -15,8 +15,18 @@ const ESTIMATED_CALL_USD = 0.001
 // Current production model IDs. Provider keys can override them without a code change.
 const DEFAULT_GROQ_MODEL = 'openai/gpt-oss-120b'
 const DEFAULT_GOOGLE_MODEL = 'gemini-3.8-flash'
+// List prices in USD per million tokens, checked 2026-12-26. Edge secrets can override them.
+const DEFAULT_PRICES: Record<Provider, { inputUsdPerMillion: number; outputUsdPerMillion: number }> = {
+  groq: { inputUsdPerMillion: 0.33, outputUsdPerMillion: 0.71 },
+  google: { inputUsdPerMillion: 0.75, outputUsdPerMillion: 3.75 },
+}
 
 type HistoryTurn = { role: 'user' | 'assistant'; content: string }
+type TokenUsage = { inputTokens: number; outputTokens: number }
+type UsageData = {
+  usage?: { prompt_tokens?: unknown; completion_tokens?: unknown }
+  usageMetadata?: { promptTokenCount?: unknown; candidatesTokenCount?: unknown; thoughtsTokenCount?: unknown }
+}
 
 // Keep the most recent valid turns, oldest first, within the message and size caps.
 function cleanHistory(value: unknown): HistoryTurn[] {
@@ -119,12 +129,18 @@ function startOfDayIso(timeZone: string, now = new Date()): string {
   return new Date(guess).toISOString()
 }
 
-// Spent today comes from buddy_tasks.cost_usd. Unreadable spend returns NaN so the budget gate fails closed.
+// Spent today is task spend plus chat model calls. Chat events have no task_id,
+// so each dollar is counted once. Unreadable spend returns NaN so the gate fails closed.
 async function spentToday(ownerId: string, timeZone: string): Promise<number> {
   const start = startOfDayIso(timeZone)
-  const rows = await restGet<{ cost_usd: number | string }[]>(`buddy_tasks?owner_id=eq.${encodeURIComponent(ownerId)}&created_at=gte.${encodeURIComponent(start)}&select=cost_usd`)
-  if (!rows) return Number.NaN
-  return rows.reduce((sum, row) => sum + Number(row.cost_usd ?? 0), 0)
+  const owner = encodeURIComponent(ownerId)
+  const since = encodeURIComponent(start)
+  const [tasks, chatEvents] = await Promise.all([
+    restGet<{ cost_usd: number | string }[]>(`buddy_tasks?owner_id=eq.${owner}&created_at=gte.${since}&select=cost_usd`),
+    restGet<{ cost_usd: number | string }[]>(`buddy_task_events?owner_id=eq.${owner}&created_at=gte.${since}&event_type=eq.model_call&task_id=is.null&select=cost_usd`),
+  ])
+  if (!tasks || !chatEvents) return Number.NaN
+  return [...tasks, ...chatEvents].reduce((sum, row) => sum + Number(row.cost_usd ?? 0), 0)
 }
 
 async function logEvent(ownerId: string, eventType: string, payload: Record<string, unknown>, costUsd = 0) {
@@ -143,6 +159,53 @@ function googleModel() {
   return Deno.env.get('GOOGLE_MODEL')?.trim() || DEFAULT_GOOGLE_MODEL
 }
 
+function priceValue(name: string, fallback: number) {
+  const raw = Deno.env.get(name)?.trim()
+  if (!raw) return fallback
+  const value = Number(raw)
+  return Number.isFinite(value) && value >= 0 ? value : fallback
+}
+
+function providerPrice(provider: Provider) {
+  const defaults = DEFAULT_PRICES[provider]
+  if (provider === 'groq') {
+    return {
+      inputUsdPerMillion: priceValue('GROQ_INPUT_USD_PER_MTOK', defaults.inputUsdPerMillion),
+      outputUsdPerMillion: priceValue('GROQ_OUTPUT_USD_PER_MTOK', defaults.outputUsdPerMillion),
+    }
+  }
+  return {
+    inputUsdPerMillion: priceValue('GOOGLE_INPUT_USD_PER_MTOK', defaults.inputUsdPerMillion),
+    outputUsdPerMillion: priceValue('GOOGLE_OUTPUT_USD_PER_MTOK', defaults.outputUsdPerMillion),
+  }
+}
+
+function tokenCount(value: unknown) {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null
+}
+
+function groqUsage(data: UsageData | null): TokenUsage | null {
+  const inputTokens = tokenCount(data?.usage?.prompt_tokens)
+  const outputTokens = tokenCount(data?.usage?.completion_tokens)
+  return inputTokens !== null && outputTokens !== null ? { inputTokens, outputTokens } : null
+}
+
+function googleUsage(data: UsageData | null): TokenUsage | null {
+  const inputTokens = tokenCount(data?.usageMetadata?.promptTokenCount)
+  const candidates = tokenCount(data?.usageMetadata?.candidatesTokenCount)
+  const thoughts = tokenCount(data?.usageMetadata?.thoughtsTokenCount) ?? 0
+  return inputTokens !== null && candidates !== null ? { inputTokens, outputTokens: candidates + thoughts } : null
+}
+
+// Use real cost from provider usage. Missing or invalid usage falls back to the safe estimate.
+function replyCostUsd(provider: Provider, usage: TokenUsage | null) {
+  if (usage) {
+    const costUsd = calculateTokenCostUsd({ ...usage, ...providerPrice(provider) })
+    if (Number.isFinite(costUsd)) return { costUsd, estimated: false }
+  }
+  return { costUsd: ESTIMATED_CALL_USD, estimated: true }
+}
+
 async function callTextProvider(provider: Provider, prompt: string, history: HistoryTurn[]) {
   if (provider === 'groq') {
     const model = groqModel()
@@ -157,7 +220,7 @@ async function callTextProvider(provider: Provider, prompt: string, history: His
     })
     const data = await response.json()
     if (!response.ok) throw new Error(data?.error?.message ?? 'Groq request failed')
-    return { text: data.choices?.[0]?.message?.content ?? '', model: `groq/${model}` }
+    return { text: data.choices?.[0]?.message?.content ?? '', model: `groq/${model}`, usage: groqUsage(data) }
   }
 
   const model = googleModel()
@@ -173,7 +236,7 @@ async function callTextProvider(provider: Provider, prompt: string, history: His
   })
   const data = await response.json()
   if (!response.ok) throw new Error(data?.error?.message ?? 'Google AI request failed')
-  return { text: data.candidates?.[0]?.content?.parts?.[0]?.text ?? '', model: `google/${model}` }
+  return { text: data.candidates?.[0]?.content?.parts?.[0]?.text ?? '', model: `google/${model}`, usage: googleUsage(data) }
 }
 
 serve(async (request) => {
@@ -219,8 +282,17 @@ serve(async (request) => {
       try {
         const result = await callTextProvider(current, prompt, history)
         const fallbackFrom = index > 0 ? chain[0] : null
-        await logEvent(user.id, 'model_call', { requested_provider: provider, used_provider: current, model: result.model, fallback_from: fallbackFrom }, ESTIMATED_CALL_USD)
-        return json({ ...result, provider: current, fallback_from: fallbackFrom })
+        const cost = replyCostUsd(current, result.usage)
+        await logEvent(user.id, 'model_call', {
+          requested_provider: provider,
+          used_provider: current,
+          model: result.model,
+          fallback_from: fallbackFrom,
+          input_tokens: result.usage?.inputTokens ?? null,
+          output_tokens: result.usage?.outputTokens ?? null,
+          cost_estimated: cost.estimated,
+        }, cost.costUsd)
+        return json({ text: result.text, model: result.model, provider: current, fallback_from: fallbackFrom })
       } catch (error) {
         lastError = error instanceof Error ? error.message : 'Provider request failed.'
         await logAction(user.id, 'provider_failure', { provider: current, error: lastError, fallback: chain[index + 1] ?? null })
